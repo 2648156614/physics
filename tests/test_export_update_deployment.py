@@ -55,6 +55,15 @@ class ExportUpdateDeploymentTests(unittest.TestCase):
                 self.assertEqual(run.call_count,1)
                 self.assertEqual(run.call_args.args[0][:3],['docker','exec',module.GRADER])
 
+    def test_explicit_override_allows_active_windows_but_not_a_failed_database_check(self):
+        module = updater()
+        active = [dict(exam_id=5,batch_id=5,batch_name='默认批次')]
+        with patch.object(module,'run',return_value=Mock(stdout='ACTIVE_EXAMS='+json.dumps(active))):
+            module.no_active_exam(allow_active_exams=True)
+        with patch.object(module,'run',return_value=Mock(stdout='missing database result')):
+            with self.assertRaisesRegex(RuntimeError,'无法核对考试时间'):
+                module.no_active_exam(allow_active_exams=True)
+
     def test_rollback_preserves_current_nginx_and_other_services_and_does_not_restore_sql(self):
         module = updater()
         with tempfile.TemporaryDirectory() as folder:

@@ -22,6 +22,17 @@ sudo python3 deploy/production/update_exam_exports.py verify &&
 sudo python3 deploy/production/manage.py status
 ```
 
+如果管理员已确认可以立即更新，而历史测试批次等仍处于开放时间窗，可显式执行：
+
+```bash
+sudo python3 deploy/production/update_exam_exports.py apply --allow-active-exams
+```
+
+该参数仅跳过考试时间窗拦截，不会修改考试时间、名单或学生交卷状态；
+SQL备份、配置备份、验证和失败回退仍然执行。
+应用节点仍会重建，正在答题或提交的请求可能短暂失败，不能视为无中断热更新。
+若数据库检查本身失败，即使带此参数也不会继续。
+
 应用更新脚本会备份SQL和配置，从现有本地镜像离线构建新镜像；
 先启动管理节点建立新增标记表，再更新4个Web，最后重载Nginx解析新节点地址。
 不覆盖nginx.conf，因此已应用的热补丁也保留；新镜像代码本身也包含隐藏功能。

@@ -56,7 +56,7 @@ def start_apps(apps=APPS):
     http_check(80)
 
 
-def no_active_exam():
+def no_active_exam(allow_active_exams=False):
     code = '''import json
 from db import get_db_connection
 c=get_db_connection(); q=c.cursor(dictionary=True)
@@ -73,7 +73,11 @@ print('ACTIVE_EXAMS='+json.dumps(q.fetchall(),ensure_ascii=False)); q.close(); c
         raise RuntimeError('无法核对考试时间，请保留终端输出；未修改部署。')
     active = json.loads(marker.split('=', 1)[1])
     if active:
-        raise RuntimeError('仍有处于考试时间的批次，请结束考试后再更新；未修改部署：' + json.dumps(active,ensure_ascii=False))
+        details = json.dumps(active, ensure_ascii=False)
+        if not allow_active_exams:
+            raise RuntimeError('仍有处于考试时间的批次，请结束考试后再更新；未修改部署：' + details)
+        print('按 --allow-active-exams 参数继续更新，不修改考试时间或学生名单：' + details)
+        print('应用节点将重建，正在访问或提交的请求可能短暂失败。')
 
 
 def verify():
@@ -110,7 +114,7 @@ print('Application source hashes match the deployed update.')
     print('Application update verified. MySQL, Redis and Nginx containers were not restarted.')
 
 
-def apply():
+def apply(allow_active_exams=False):
     fingerprint = hashlib.sha256()
     file_hashes = {}
     for relative in FILES:
@@ -134,7 +138,7 @@ def apply():
     grader_env = config['services']['grader']['environment']
     if grader_env.get('MYSQL_DATABASE') == 'physics_loadtest' or any(k.startswith('LT_') for k in grader_env):
         raise RuntimeError('Refusing a test database/environment')
-    no_active_exam()
+    no_active_exam(allow_active_exams)
     protected = protected_snapshot()
     stamp = datetime.now().strftime('%Y%m%d-%H%M%S')
     backup = RUNTIME / ('before-export-update-' + stamp)
@@ -172,9 +176,10 @@ def apply():
          '-c', 'import services.exam_result_export_service,services.exam_student_flag_service; '
                'import ast; ast.parse(open("/app/app.py",encoding="utf-8").read()); '
                'ast.parse(open("/app/routes/admin.py",encoding="utf-8").read()); print("Offline import checks passed")'])
-    no_active_exam()  # Recheck after the potentially slow backup/build.
+    no_active_exam(allow_active_exams)  # Recheck after the potentially slow backup/build.
     meta = dict(phase='prepared', image=image, fingerprint=digest, backup=str(backup),
-                protected=protected, apps=list(APPS), files=file_hashes)
+                protected=protected, apps=list(APPS), files=file_hashes,
+                allow_active_exams=bool(allow_active_exams))
     save(META, meta)
     try:
         save(CONFIG, updated_config(config, image, datetime.now().isoformat(timespec='seconds')))
@@ -229,8 +234,16 @@ if __name__ == '__main__':
         raise SystemExit('Run on Linux using sudo python3.')
     parser = argparse.ArgumentParser()
     parser.add_argument('command', choices=('apply', 'verify', 'rollback'))
-    command = parser.parse_args().command
+    parser.add_argument('--allow-active-exams', action='store_true',
+                        help='Explicitly allow application recreation while exam time windows remain open')
+    args = parser.parse_args()
+    command = args.command
+    if args.allow_active_exams and command != 'apply':
+        parser.error('--allow-active-exams is only valid with apply')
     import fcntl
     with (RUNTIME / 'deployment.lock').open('a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        {'apply': apply, 'verify': verify, 'rollback': rollback}[command]()
+        if command == 'apply':
+            apply(allow_active_exams=args.allow_active_exams)
+        else:
+            {'verify': verify, 'rollback': rollback}[command]()
