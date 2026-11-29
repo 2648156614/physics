@@ -1,4 +1,4 @@
-from flask import Blueprint
+from flask import Blueprint, session
 
 
 def create_student_blueprint(deps):
@@ -614,6 +614,8 @@ def create_student_blueprint(deps):
     @login_required
     def student_answer_details():
         """学生查看当前首页所选题库中的本人答题数据。"""
+        if session.get('username') != 'admin':
+            return redirect(url_for('dashboard'))
         user_id = session.get('user_id')
         if not user_id:
             flash('请先登录', 'warning')
@@ -912,6 +914,8 @@ def create_student_blueprint(deps):
     @login_required
     def student_profile():
         """兼容旧学情入口，统一使用本人答题数据页面。"""
+        if session.get('username') != 'admin':
+            return redirect(url_for('dashboard'))
         return redirect(url_for('student_answer_details'))
 
 

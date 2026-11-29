@@ -398,6 +398,8 @@ def create_exam_blueprint(deps):
     @login_required
     def statistics():
         """兼容旧统计入口，统一进入学生本人的详细答题数据。"""
+        if session.get('username') != 'admin':
+            return redirect(url_for('dashboard'))
         return redirect(url_for('student_answer_details'))
     
     
@@ -431,6 +433,8 @@ def create_exam_blueprint(deps):
     @login_required
     def history():
         """获取主页当前所选题库的答题历史。"""
+        if session.get('username') != 'admin':
+            return redirect(url_for('dashboard'))
         conn = None
         selected_paper_id = None
         selected_exam_id = None
@@ -527,6 +531,8 @@ def create_exam_blueprint(deps):
     @login_required
     def debug_history():
         """调试历史记录"""
+        if session.get('username') != 'admin':
+            return redirect(url_for('dashboard'))
         conn = get_db_connection()
         cursor = conn.cursor(dictionary=True)
     
@@ -1018,16 +1024,6 @@ def create_exam_blueprint(deps):
                 session['current_problem']['total_attempts'] = latest_attempt_count
                 return jsonify(success=False, saved=False, message='答案未能保存，当前输入已保留，请稍后重新提交。'), 503
     
-            # 生成正确答案消息
-            correct_answer_message = "正确答案: "
-            if answer_count == 1:
-                correct_answer_message += f"{correct_answers[0]:.12g}"
-            else:
-                correct_parts = []
-                for i, correct_answer in enumerate(correct_answers):
-                    correct_parts.append(f"答案{i + 1} = {correct_answer:.12g}")
-                correct_answer_message += ", ".join(correct_parts)
-    
             # 更新会话状态
             new_problem_data = None
             response_data = {}
@@ -1070,7 +1066,7 @@ def create_exam_blueprint(deps):
                     session['current_problem']['start_time'] = time.time()
     
                     # 构建错误消息
-                    message = f'❌ 答案不正确！用时 {time_taken:.1f}秒。{correct_answer_message}。已为您生成新题目，请重新作答。'
+                    message = f'❌ 答案不正确！用时 {time_taken:.1f}秒。已为您生成新题目，请重新作答。'
     
                     response_data.update({
                         'correct': False,
@@ -1094,7 +1090,7 @@ def create_exam_blueprint(deps):
                     )
                 else:
                     # 题目生成失败
-                    message = f'❌ 答案不正确！{correct_answer_message}。题目刷新失败，请重试。'
+                    message = '❌ 答案不正确！题目刷新失败，请重试。'
                     response_data.update({
                         'correct': False,
                         'message': message,

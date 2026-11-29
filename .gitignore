@@ -38,3 +38,11 @@ dist/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
+# Local-only isolated load-test secrets, database reports and CSV/HTML output.
+/deploy/loadtest/runtime/
+/deploy/loadtest/.venv/
+/deploy/loadtest/reports/
+/loadtest-windows-run.json
+/deploy/production/runtime/
+/outputs/
+/.tmp-scientific-input/

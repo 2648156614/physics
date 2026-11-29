@@ -152,6 +152,8 @@ class LegacyProfileTests(unittest.TestCase):
             get_student_profile=query)))
         app.add_url_rule('/student/answer-details', 'student_answer_details', lambda: 'personal data')
         with app.test_client() as client:
+            with client.session_transaction() as state:
+                state['username'] = 'admin'
             response = client.get('/student/profile?user_id=999&exam_id=999')
             self.assertEqual(response.status_code, 302)
             self.assertEqual(response.headers['Location'], '/student/answer-details')

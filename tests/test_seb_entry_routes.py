@@ -112,6 +112,28 @@ class SebEntryRouteTests(unittest.TestCase):
         self.assertEqual(receipt.get_json()['state'],'done')
         self.assertEqual(receipt.get_json()['data'],response.get_json())
 
+    def test_wrong_numeric_answer_is_saved_and_retried_without_solution_in_message(self):
+        for regenerated in (False, True):
+            with self.subTest(regenerated=regenerated):
+                self.setUp()
+                namespace = self.prepare_submission()
+                new_problem = dict(var_values={'x': 2}, correct_answers=[8.0], problem_text='new question')
+                namespace['fetch_distinct_problem'] = Mock(return_value=(('new-token', new_problem)
+                    if regenerated else (None, None)))
+                response = self.client.post('/api/submit/2', json=dict(answer=1, time_taken=5))
+                self.assertEqual(response.status_code, 200)
+                body = response.get_json()
+                self.assertFalse(body['correct'])
+                self.assertTrue(body['save_success'])
+                self.assertNotIn('正确答案', body['message'])
+                self.assertEqual(body['new_problem_generated'], regenerated)
+                self.assertEqual(body['next_problem'], 2)
+                self.assertEqual(body['total_attempts'], 1)
+                # The saved grading record retains the real correct answer.
+                saved = namespace['save_user_response'].call_args.args
+                self.assertEqual(saved[5], [4.0])
+                self.assertEqual(saved[6], [False])
+
     def test_save_failure_does_not_report_correct_or_advance_student(self):
         namespace=self.prepare_submission(save_success=False)
         response=self.client.post('/api/submit/2',json=dict(answer=4,time_taken=5,submission_id='b'*32))

@@ -10,7 +10,7 @@ from flask import g, has_request_context
 from services.exam_question_plan_service import (
     describe_plan, freeze_plan, normalize_plan, plan_count, public_plan, select_plan_questions,
 )
-from services import choice_exam_service
+from services import choice_exam_service, exam_student_flag_service
 from services.choice_question_service import choice_definition
 from services.exam_assignment_service import select_exam_template_ids
 from services.exam_paper_service import ensure_exam_paper_enabled, paper_has_unfinished_exam
@@ -75,7 +75,7 @@ class QuestionPlanTests(unittest.TestCase):
     def test_schema_upgrade_adds_nullable_policy_once_and_does_not_rebuild_planned_pools(self):
         tree = ast.parse((Path(__file__).parents[1] / 'app.py').read_text(encoding='utf-8'))
         func = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == 'ensure_question_lifecycle_schema')
-        ns = dict(choice_exam_service=choice_exam_service)
+        ns = dict(choice_exam_service=choice_exam_service, exam_student_flag_service=exam_student_flag_service)
         exec(compile(ast.Module(body=[func], type_ignores=[]), 'app.py', 'exec'), ns)
         class MigrationCursor:
             def __init__(self):
@@ -237,6 +237,8 @@ class QuestionPlanDatabaseTests(unittest.TestCase):
             state['selected_exam_id'] = 9
             state['selected_exam_batch_id'] = 7
         ns = fixture.app.view_functions['exam.history'].__wrapped__.__globals__
+        with fixture.client.session_transaction() as state:
+            state['username'] = 'admin'
         ns.update(get_db_connection=lambda: arrangements.Connection(self.db),
                   render_template=lambda template, **data: data)
         response = fixture.client.get('/history')

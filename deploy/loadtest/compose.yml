@@ -1,0 +1,100 @@
+name: physics_exam_loadtest
+services:
+  lt-db:
+    image: mysql:8.0
+    environment:
+      MYSQL_ROOT_PASSWORD: ${LT_DB_PASSWORD:?Run prepare first}
+      MYSQL_DATABASE: physics_loadtest
+      MYSQL_ROOT_HOST: '%'
+      TZ: Asia/Shanghai
+    command: [--character-set-server=utf8mb4, --collation-server=utf8mb4_unicode_ci, --innodb-buffer-pool-size=256M, --max-connections=150]
+    tmpfs: ['/var/lib/mysql:rw,size=1073741824']
+    cpus: 2
+    cpu_shares: 128
+    mem_limit: 2g
+    memswap_limit: 2g
+    pids_limit: 200
+    networks: [isolated]
+    healthcheck:
+      test: [CMD-SHELL, 'MYSQL_PWD="$$MYSQL_ROOT_PASSWORD" mysqladmin ping -h 127.0.0.1 -uroot --silent']
+      interval: 5s
+      timeout: 4s
+      retries: 40
+    logging: {driver: json-file, options: {max-size: 10m, max-file: '2'}}
+  lt-redis:
+    image: redis:7-alpine
+    command: [redis-server, --save, '', --appendonly, 'no', --maxmemory, 192mb, --maxmemory-policy, noeviction]
+    cpus: 0.5
+    cpu_shares: 128
+    mem_limit: 256m
+    memswap_limit: 256m
+    networks: [isolated]
+    logging: {driver: json-file, options: {max-size: 5m, max-file: '1'}}
+  lt-web:
+    image: physics-web:loadtest-isolated
+    build:
+      context: ../..
+      dockerfile: deploy/loadtest/Dockerfile
+      args: {BASE_IMAGE: '${LT_BASE_IMAGE:?Run prepare first}'}
+      network: none
+    environment:
+      SECRET_KEY: ${LT_SECRET:?Run prepare first}
+      INSTANCE_ID: physics-loadtest-isolated
+      MYSQL_HOST: lt-db
+      MYSQL_DATABASE: physics_loadtest
+      MYSQL_USER: root
+      MYSQL_PASSWORD: ${LT_DB_PASSWORD}
+      REDIS_URL: redis://lt-redis:6379/0
+      REQUIRE_REDIS: 'true'
+      SEB_INTEGRATION_ENABLED: 'false'
+      RUN_DB_MIGRATIONS: 'true'
+      TZ: Asia/Shanghai
+      APP_VERSION: loadtest-isolated
+      APP_BUILD_TIME: isolated
+      PREWARM_ON_START: '0'
+      WAITRESS_THREADS: '32'
+      DB_POOL_SIZE: '32'
+      LT_ISOLATED: '1'
+      LT_ACCOUNT_PASSWORD: ${LT_ACCOUNT_PASSWORD}
+      AUTO_GRADING_PAUSE_MS: '250'
+    ports: ['127.0.0.1:18080:5000']
+    depends_on:
+      lt-db: {condition: service_healthy}
+      lt-redis: {condition: service_started}
+    cpus: 4
+    cpu_shares: 128
+    mem_limit: 2g
+    memswap_limit: 2g
+    pids_limit: 200
+    networks: [isolated]
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://localhost:5000/health',timeout=4)"]
+      interval: 5s
+      timeout: 5s
+      retries: 40
+      start_period: 60s
+    logging: {driver: json-file, options: {max-size: 10m, max-file: '2'}}
+  lt-load:
+    image: locustio/locust:2.42.5
+    profiles: [tools]
+    volumes: ['./locustfile.py:/mnt/locust/locustfile.py:ro', './protocol.py:/mnt/locust/protocol.py:ro', './runtime:/reports']
+    environment:
+      LT_ISOLATED: '1'
+      LT_ACCOUNT_PASSWORD: ${LT_ACCOUNT_PASSWORD}
+      LT_EXAM_ID: ${LT_EXAM_ID:-0}
+      LT_USER_OFFSET: ${LT_USER_OFFSET:-0}
+      LT_MODE: ${LT_MODE:-normal}
+      LT_USER_PREFIX: ${LT_USER_PREFIX:-unset}
+      LT_DEADLINE: ${LT_DEADLINE:-0}
+    entrypoint: [locust, -f, /mnt/locust/locustfile.py, --host, 'http://lt-web:5000', --headless, --only-summary]
+    user: '0:0'
+    cpus: 2
+    cpu_shares: 128
+    mem_limit: 1g
+    memswap_limit: 1g
+    pids_limit: 100
+    networks: [isolated]
+    logging: {driver: json-file, options: {max-size: 10m, max-file: '1'}}
+networks:
+  isolated:
+    internal: true

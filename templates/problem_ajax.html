@@ -217,7 +217,7 @@
                     <div class="feedback-title">
                         <i class="bi bi-x-circle-fill me-1"></i>回答错误
                     </div>
-                    <div class="feedback-answer" id="feedback-correct-answer"></div>
+                    <div class="feedback-answer" id="feedback-correct-answer" style="display:none"></div>
                     <div class="feedback-question">主要错因是？</div>
                     <div class="feedback-actions">
                         <button type="button" class="btn btn-sm btn-outline-danger" data-cat="公式记错">公式记错</button>
@@ -1629,8 +1629,7 @@ function handleSubmissionData(data) {
             totalAttempts = data.total_attempts;
             updateAttemptsDisplay();
 
-            const correctAnswerMessage = formatCorrectAnswers(data.correct_answers);
-            showErrorCorrection(data.response_ids || [], correctAnswerMessage);
+            showErrorCorrection(data.response_ids || [], '');
             scheduleProblemRegeneration(data);
         }
     } else {

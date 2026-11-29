@@ -39,3 +39,13 @@ docker-compose.*.yml
 # 系统杂项
 .DS_Store
 Thumbs.db
+
+# Isolated load-test credentials and reports must never enter any image.
+deploy/loadtest/runtime/
+outputs/loadtest-validation/
+loadtest-windows-run.json
+deploy/loadtest/.venv/
+deploy/loadtest/reports/
+deploy/production/runtime/
+outputs/
+.tmp-scientific-input/

@@ -1,5 +1,6 @@
 from services.exam_auto_submit_service import notify_schedule_changed
-from flask import Blueprint, g
+from flask import Blueprint, g, Response
+from services import exam_student_flag_service, exam_result_export_service
 from services.exam_question_plan_service import describe_plan, normalize_plan, plan_count, public_plan
 from services.choice_question_service import selection_labels
 
@@ -10,6 +11,8 @@ from itsdangerous import URLSafeTimedSerializer, BadSignature
 import hashlib
 import json
 import uuid
+import secrets
+import hmac
 from datetime import datetime
 
 from openpyxl import Workbook
@@ -790,6 +793,8 @@ def create_admin_blueprint(deps):
             flash('考试不存在或已被删除。', 'danger')
             return redirect(url_for('admin.admin_exams'))
 
+        if not session.get('exam_flag_csrf'):
+            session['exam_flag_csrf'] = secrets.token_urlsafe(32)
         conn = get_db_connection()
         cursor = conn.cursor(dictionary=True)
         try:
@@ -818,6 +823,8 @@ def create_admin_blueprint(deps):
                 cursor.execute(
                     """
                     SELECT u.id, u.username, u.name, u.class_name, u.major, u.teacher_name, s.is_active,
+                           COALESCE(f.flagged,FALSE) AS cheating_flag,
+                           COALESCE(f.note,'') AS cheating_note,
                            COALESCE(q.entered_count, 0) AS entered_count,
                            COALESCE(c.completed_count, 0) AS completed_count,
                            COALESCE(r.answer_rows, 0) AS answer_rows,
@@ -838,6 +845,7 @@ def create_admin_blueprint(deps):
                                    WHERE ad.exam_id=aq.exam_id AND ad.user_id=aq.user_id AND ad.template_id=aq.template_id))) AS answered_count
                     FROM exam_batch_students s
                     JOIN users u ON u.id = s.user_id
+                    LEFT JOIN exam_student_flags f ON f.exam_id=s.exam_id AND f.user_id=s.user_id
                     LEFT JOIN exam_choice_sessions cs ON cs.exam_id=s.exam_id AND cs.user_id=s.user_id
                     LEFT JOIN exam_grading_done gd ON gd.exam_id=s.exam_id AND gd.user_id=s.user_id
                     LEFT JOIN exam_secure_sessions sec ON sec.exam_id=s.exam_id AND sec.user_id=s.user_id
@@ -965,7 +973,31 @@ def create_admin_blueprint(deps):
             class_options=class_options,
             major_options=major_options,
             course_options=course_options,
+            exam_flag_csrf=session['exam_flag_csrf'],
         )
+
+
+    @bp.route('/admin/exams/<int:exam_id>/students/<int:user_id>/flag', methods=['POST'])
+    @login_required(db_check=True)
+    def admin_flag_exam_student(exam_id, user_id):
+        if session.get('username') != 'admin':
+            return '权限不足', 403
+        token = session.get('exam_flag_csrf', '')
+        if not token or not hmac.compare_digest(token.encode('utf-8'), request.form.get('csrf_token', '').encode('utf-8')):
+            return '页面已失效，请刷新后重试', 400
+        batch_id = request.form.get('batch_id', type=int)
+        try:
+            flagged = request.form.get('flagged') == '1'
+            batch_id = exam_student_flag_service.set_flag(
+                get_db_connection, exam_id, user_id, flagged,
+                request.form.get('note', ''), session.get('user_id'), batch_id)
+            flash('已标记作弊，原始成绩保持不变。' if flagged else '已取消作弊标记，原始成绩保持不变。', 'success')
+        except ValueError as error:
+            flash(str(error), 'danger')
+        except mysql.connector.Error:
+            current_app.logger.exception('保存考试作弊标记失败: exam_id=%s user_id=%s', exam_id, user_id)
+            flash('标记保存失败，请稍后重试。', 'danger')
+        return redirect(url_for('admin.admin_exam_detail', exam_id=exam_id, batch_id=batch_id))
 
 
     @bp.route('/admin/exams/<int:exam_id>/batches/create', methods=['POST'])
@@ -1944,6 +1976,27 @@ def create_admin_blueprint(deps):
         if selected_exam_id and not selected_exam:
             flash('考试不存在，无法导出答题数据。', 'danger')
             return redirect(url_for('admin.admin_exams'))
+
+        if selected_exam:
+            # The exam export is a single grading sheet. Keep the legacy
+            # paper/practice export below for callers without an exam scope.
+            batch_id = None
+            try:
+                if request.args.get('batch_id'):
+                    batch_id = int(request.args['batch_id'])
+                    if batch_id <= 0:
+                        raise ValueError('批次编号无效')
+                results = exam_result_export_service.load_results(get_db_connection, selected_exam, batch_id)
+                payload = exam_result_export_service.workbook_bytes(results)
+            except ValueError as error:
+                flash(str(error), 'warning')
+                return redirect(url_for('admin.admin_exam_detail', exam_id=selected_exam_id, batch_id=batch_id))
+            scope_name = f'batch_{batch_id}' if batch_id is not None else 'all_batches'
+            filename = f"exam_{selected_exam_id}_{scope_name}_scores_{datetime.now().strftime('%Y%m%d_%H%M%S')}.xlsx"
+            response = Response(payload, mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+            response.headers['Content-Disposition'] = f'attachment; filename={filename}'
+            response.headers['Cache-Control'] = 'no-store'
+            return response
 
         if selected_exam:
             selected_paper_id = selected_exam['paper_id']

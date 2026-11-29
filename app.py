@@ -45,6 +45,7 @@ from services import question_generation_service
 from services.exam_assignment_service import select_exam_template_ids
 from services.choice_question_service import choice_definition
 from services import choice_exam_service
+from services import exam_student_flag_service
 from services.exam_paper_service import ensure_exam_paper_enabled
 from services.exam_question_plan_service import describe_plan, freeze_plan, select_plan_questions
 from services.seb_exam_service import (
@@ -2164,6 +2165,7 @@ def ensure_seb_exam_schema(cursor):
 def ensure_question_lifecycle_schema(cursor):
     """Add non-destructive question versioning and freeze each exam's question pool."""
     choice_exam_service.ensure_schema(cursor)
+    exam_student_flag_service.ensure_schema(cursor)
     cursor.execute("SHOW COLUMNS FROM exams LIKE 'question_plan'")
     if not cursor.fetchone():
         cursor.execute('ALTER TABLE exams ADD COLUMN question_plan LONGTEXT DEFAULT NULL')

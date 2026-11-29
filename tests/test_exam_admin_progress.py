@@ -22,6 +22,7 @@ class AdminProgressTests(unittest.TestCase):
             INSERT INTO problem_templates VALUES(101,NULL),(201,'{"mode":"choice_v1"}'),(202,'{"mode":"choice_v1"}');
             INSERT INTO exam_user_questions VALUES(9,7,1,201),(9,7,1,202);
             CREATE TABLE exam_secure_sessions(exam_id INT,user_id INT,exit_confirmed_at TEXT);
+            CREATE TABLE exam_student_flags(exam_id INT,user_id INT,flagged INT,note TEXT);
         ''')
         ensure_schema(fixtures.Cursor(db))
         db.execute("INSERT INTO exam_choice_drafts VALUES(9,1,201,'[1]',5)")
