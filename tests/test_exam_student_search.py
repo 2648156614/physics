@@ -83,6 +83,8 @@ class ExamStudentSearchTests(unittest.TestCase):
         self.assertIn('user_id=2&amp;exam_id=9&amp;batch_id=8', html)
         self.assertIn('name="return_scope" value="all"', html)
         self.assertIn('name="student_id" value="1002"', html)
+        self.assertIn('事实说明或处理依据（选填）', html)
+        self.assertNotIn('note.required', html)
         self.assertNotIn('调整时间与名单', html)
         self.assertNotIn('删除或归档批次', html)
 

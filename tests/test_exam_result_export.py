@@ -98,6 +98,29 @@ class ExamResultExportTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, '批次不属于'):
             self.results(999)
 
+    def test_accuracy_matches_admin_rows_and_numeric_attempts_count_submissions(self):
+        results = self.results()
+        by_user = {row['student']['id']: row for row in results}
+        # Two submissions to a two-blank calculation count twice, plus one
+        # submission to another calculation. Choice grading is excluded.
+        self.assertEqual(by_user[1]['numeric_attempts'], 3)
+        self.assertEqual(by_user[2]['numeric_attempts'], 3)
+        self.assertEqual(by_user[3]['numeric_attempts'], 0)
+        self.assertIsNone(by_user[3]['accuracy'])
+        for user in (1, 2):
+            count, correct = self.db.execute('''SELECT COUNT(*),SUM(is_correct)
+                FROM user_responses WHERE exam_id=9 AND batch_id=? AND user_id=?''',
+                (7 if user == 1 else 8, user)).fetchone()
+            self.assertEqual(by_user[user]['accuracy'], round(correct / count * 100, 1))
+        ws = load_workbook(io.BytesIO(workbook_bytes(results))).active
+        rows = {row[2].value: row for row in ws.iter_rows(min_row=2)}
+        self.assertAlmostEqual(rows['1001'][7].value, by_user[1]['accuracy'] / 100)
+        self.assertEqual(rows['1001'][7].number_format, '0.0%')
+        self.assertEqual(rows['1001'][8].value, 3)
+        self.assertIsNone(rows['1003'][7].value)
+        self.assertEqual(rows['1003'][8].value, 0)
+        self.assertEqual(self.results(8)[0]['accuracy'], by_user[2]['accuracy'])
+
     def test_pending_grading_blocks_only_affected_export_scope(self):
         self.db.execute('DELETE FROM exam_grading_done WHERE user_id=2')
         self.db.commit()
@@ -126,11 +149,18 @@ class ExamResultExportTests(unittest.TestCase):
         self.assertNotIn('考试状态', HEADERS)
         rows = {row[2].value: row for row in ws.iter_rows(min_row=2)}
         flagged = rows['1001']
-        self.assertEqual(flagged[11].value, 2)  # Flagging must not zero the score.
-        self.assertEqual(flagged[15].value, '是')
+        self.assertEqual(flagged[6].value, '2/3')  # Flagging must not zero the score.
+        self.assertEqual(flagged[6].data_type, 's')
+        self.assertEqual(flagged[6].number_format, '@')
+        self.assertEqual(flagged[10].value, '是')
         self.assertTrue(all(c.fill.fgColor.rgb.endswith('FCE4D6') for c in flagged))
-        self.assertEqual(flagged[16].data_type, 's')
-        self.assertEqual(rows['1002'][15].value, '否')
+        self.assertEqual(flagged[11].data_type, 's')
+        self.assertEqual(rows['1002'][10].value, '否')
+        self.assertEqual(ws.max_column, 12)
+        for removed in ('批次名称', '批次开始时间', '批次截止时间', '应考题数', '已答题数',
+                        '记录提交次数', '单题最多尝试次数'):
+            self.assertNotIn(removed, HEADERS)
+        self.assertEqual(rows['1003'][6].value, '0/3')
         self.assertNotEqual(rows['1002'][0].fill.fgColor.rgb, flagged[0].fill.fgColor.rgb)
 
     def test_cancel_flag_preserves_notes_answers_and_other_exam_flags(self):
@@ -142,11 +172,29 @@ class ExamResultExportTests(unittest.TestCase):
         self.assertEqual(list(self.db.execute('SELECT * FROM user_responses')),before)
         self.assertEqual(next(r['correct'] for r in self.results() if r['student']['id']==1), 2)
 
-    def test_flags_require_member_current_batch_and_explanation(self):
-        for user,batch,note in ((404,7,'test'), (1,8,'test'), (1,7,'')):
+    def test_flags_require_member_current_batch_and_bounded_note(self):
+        for user,batch,note in ((404,7,'test'), (1,8,'test'), (1,7,'a'*1001)):
             with self.assertRaises(ValueError):
                 set_flag(self.connect,9,user,True,note,99,batch)
         self.assertEqual(self.db.execute('SELECT COUNT(*) FROM exam_student_flags').fetchone()[0],0)
+
+    def test_blank_flag_note_is_optional_and_export_still_marks_red(self):
+        before = list(self.db.execute('SELECT * FROM user_responses'))
+        response = self.fixture.client.post('/admin/exams/9/students/1/flag', data=dict(
+            flagged='1', note='  ', batch_id='7', csrf_token='test-csrf'))
+        self.assertEqual(response.status_code, 302)
+        flag = self.db.execute('SELECT flagged,note FROM exam_student_flags WHERE exam_id=9 AND user_id=1').fetchone()
+        self.assertEqual(tuple(flag), (1, ''))
+        self.assertEqual(list(self.db.execute('SELECT * FROM user_responses')), before)
+        ws = load_workbook(io.BytesIO(workbook_bytes(self.results()))).active
+        row = next(row for row in ws.iter_rows(min_row=2) if row[2].value == '1001')
+        self.assertEqual(row[6].value, '2/3')
+        self.assertEqual(row[10].value, '是')
+        self.assertIn(row[11].value, (None, ''))
+        self.assertTrue(all(cell.fill.fgColor.rgb.endswith('FCE4D6') for cell in row))
+        set_flag(self.connect, 9, 1, True, 'old explanation', 99, 7)
+        set_flag(self.connect, 9, 1, True, '', 99, 7)
+        self.assertEqual(self.db.execute('SELECT note FROM exam_student_flags WHERE exam_id=9 AND user_id=1').fetchone()[0], '')
 
     def test_export_route_and_manual_flag_authorization(self):
         client = self.fixture.client

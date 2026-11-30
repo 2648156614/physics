@@ -8,9 +8,10 @@ from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from services.exam_question_plan_service import plan_count
 
-HEADERS = ['课程号', '班级', '学号', '姓名', '批次名称', '批次开始时间', '批次截止时间',
-           '应考题数', '已答题数', '选择题答对数', '计算题答对数', '答对题数',
-           '记录提交次数', '单题最多尝试次数', '记录累计用时(秒)', '作弊标记', '作弊备注']
+HEADERS = ['课程号', '班级', '学号', '姓名',
+           '选择题答对数', '计算题答对数', '答对题数/应考题数',
+           '正确率（已判分）', '计算题作答次数',
+           '记录累计用时(秒)', '作弊标记', '作弊备注']
 
 
 class ExportNotReady(ValueError):
@@ -69,6 +70,17 @@ def load_results(connect, exam, batch_id=None):
                       any(q['choice'] for q in assignments[student['id']].values()))
         if pending:
             raise ExportNotReady(f'所选范围内还有{pending}名学生的选择题未完成判分，请完成判分后再导出')
+        # Match the exam-detail page: accuracy counts graded answer rows,
+        # including separate blanks, rather than distinct questions or attempts.
+        cur.execute(f'''SELECT ur.user_id,COUNT(*) AS answer_rows,
+                    SUM(CASE WHEN ur.is_correct THEN 1 ELSE 0 END) AS correct_rows
+                FROM user_responses ur
+                JOIN exam_batch_students s ON s.exam_id=ur.exam_id AND s.user_id=ur.user_id
+                    AND s.batch_id=ur.batch_id
+                WHERE {scope}
+                GROUP BY ur.user_id''', params)
+        accuracies = {row['user_id']: round(int(row['correct_rows'] or 0) / row['answer_rows'] * 100, 1)
+                      for row in cur.fetchall()}
         configured_count = exam.get('question_count')
         if configured_count is None and exam.get('question_plan'):
             plan = json.loads(exam['question_plan']) if isinstance(exam['question_plan'], str) else exam['question_plan']
@@ -115,6 +127,8 @@ def load_results(connect, exam, batch_id=None):
                 total=len(questions) if questions else int(configured_count),
                 answered=len(result['answered']), choice_correct=choice_correct,
                 numeric_correct=len(result['correct'])-choice_correct, correct=len(result['correct']),
+                accuracy=accuracies.get(user),
+                numeric_attempts=sum(n for tid, n in result['attempts'].items() if not questions[tid]['choice']),
                 attempts=sum(result['attempts'].values()), most_attempts=max(result['attempts'].values(), default=0),
                 seconds=round(result['seconds'], 1)))
         return rows
@@ -131,10 +145,10 @@ def workbook_bytes(rows):
     for result in rows:
         student = result['student']
         ws.append([student.get('teacher_name') or '', student.get('class_name') or '',
-            student['username'], student.get('name') or '', student['batch_name'],
-            student['batch_start'], student['batch_end'], result['total'], result['answered'],
-            result['choice_correct'], result['numeric_correct'], result['correct'], result['attempts'],
-            result['most_attempts'], result['seconds'], '是' if student['flagged'] else '否', student['flag_note']])
+            student['username'], student.get('name') or '',
+            result['choice_correct'], result['numeric_correct'], f"{result['correct']}/{result['total']}",
+            result['accuracy'] / 100 if result['accuracy'] is not None else None, result['numeric_attempts'],
+            result['seconds'], '是' if student['flagged'] else '否', student['flag_note']])
         for cell in ws[ws.max_row]:
             # Store identifiers and admin notes as literal text, never formulas.
             if isinstance(cell.value, str):
@@ -143,15 +157,14 @@ def workbook_bytes(rows):
             if student['flagged']:
                 cell.fill = PatternFill('solid', fgColor='FCE4D6')
                 cell.font = Font(color='9C0006')
-        for col in (6, 7):
-            ws.cell(ws.max_row, col).number_format = 'yyyy-mm-dd hh:mm:ss'
+        ws.cell(ws.max_row, 7).number_format = '@'
+        ws.cell(ws.max_row, 8).number_format = '0.0%'
     for cell in ws[1]:
         cell.fill = PatternFill('solid', fgColor='1F4E78')
         cell.font = Font(color='FFFFFF', bold=True)
         cell.alignment = Alignment(horizontal='center', vertical='center')
-    widths = {'A': 12, 'B': 18, 'C': 20, 'D': 14, 'E': 24, 'F': 23, 'G': 23,
-              'H': 12, 'I': 12, 'J': 17, 'K': 17, 'L': 12, 'M': 14, 'N': 22,
-              'O': 23, 'P': 12, 'Q': 48}
+    widths = {'A': 12, 'B': 18, 'C': 20, 'D': 14, 'E': 17, 'F': 17,
+              'G': 22, 'H': 22, 'I': 20, 'J': 23, 'K': 12, 'L': 48}
     for col, width in widths.items():
         ws.column_dimensions[col].width = width
     ws.freeze_panes = 'D2'

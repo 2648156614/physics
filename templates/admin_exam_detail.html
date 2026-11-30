@@ -336,7 +336,7 @@
             <input type="hidden" name="{{ key }}" value="{{ value }}">
             {% endfor %}
             <div class="form-check mb-3"><input class="form-check-input" type="checkbox" name="flagged" value="1" id="exam-flag-checkbox"><label class="form-check-label" for="exam-flag-checkbox">标记为作弊，导出时整行标红</label></div>
-            <label class="form-label" for="exam-flag-note">事实说明或处理依据</label>
+            <label class="form-label" for="exam-flag-note">事实说明或处理依据（选填）</label>
             <textarea class="form-control" rows="4" name="note" id="exam-flag-note" maxlength="1000"></textarea>
             <div class="form-text">标记仅作用于本场考试，不修改原始答案或答对题数。取消勾选后保存可撤销标记。</div>
         </div>
@@ -354,7 +354,6 @@ document.addEventListener('DOMContentLoaded', function () {
     const form = document.getElementById('exam-student-flag-form');
     const checkbox = document.getElementById('exam-flag-checkbox');
     const note = document.getElementById('exam-flag-note');
-    checkbox.addEventListener('change', function () { note.required = checkbox.checked; });
     modal.addEventListener('show.bs.modal', function (event) {
         const button = event.relatedTarget;
         if (!button) return;
@@ -363,7 +362,6 @@ document.addEventListener('DOMContentLoaded', function () {
         document.getElementById('exam-flag-student-label').textContent = button.dataset.studentLabel;
         checkbox.checked = button.dataset.flagged === '1';
         note.value = button.dataset.note || '';
-        note.required = checkbox.checked;
     });
 });
 document.addEventListener('DOMContentLoaded', function () {

@@ -19,8 +19,6 @@ def set_flag(connect, exam_id, user_id, flagged, note, admin_id, batch_id=None):
     note = str(note or '').strip()
     if len(note) > 1000:
         raise ValueError('作弊备注不能超过1000字')
-    if flagged and not note:
-        raise ValueError('标记作弊时请填写事实说明或处理依据')
     if not admin_id:
         raise ValueError('登录信息已失效，请重新登录')
     conn = connect()
