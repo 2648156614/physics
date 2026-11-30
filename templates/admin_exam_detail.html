@@ -1,3 +1,6 @@
+{% set all_batches = all_batches|default(false) %}
+{% set selected_student_id = selected_student_id|default('') %}
+{% set filter_batch_id = 'all' if all_batches else selected_batch_id %}
 {% extends "base.html" %}
 
 {% block title %}{{ exam.name }} - 考试数据{% endblock %}
@@ -101,6 +104,7 @@
     </div>
 
     <div class="batch-tabs mb-3">
+        <a class="btn batch-tab {{ 'btn-primary' if all_batches else 'btn-outline-secondary' }}" href="{{ url_for('admin.admin_exam_detail', exam_id=exam.id, batch_id='all') }}">全部批次</a>
         {% for batch in batches %}
         <a class="btn batch-tab {{ 'btn-primary' if batch.id == selected_batch_id else 'btn-outline-secondary' }}"
            href="{{ url_for('admin.admin_exam_detail', exam_id=exam.id, batch_id=batch.id) }}">
@@ -159,26 +163,28 @@
     </div>{% endif %}
 </section>
 
-{% if selected_batch %}
+{% if selected_batch or all_batches %}
 <section class="border-top pt-4">
     <div class="d-flex flex-wrap justify-content-between gap-3 mb-3">
         <div>
-            <h4 class="mb-1">{{ selected_batch.name }}</h4>
+            <h4 class="mb-1">{{ '全部批次学生' if all_batches else selected_batch.name }}</h4>
             <div class="text-muted small">
+                {% if all_batches %}可跨批次筛选并标记本场考试的学生{% else %}
                 {{ selected_batch.start_time.strftime('%Y-%m-%d %H:%M') if selected_batch.start_time else '不限开始时间' }}
                 至
                 {{ selected_batch.end_time.strftime('%Y-%m-%d %H:%M') if selected_batch.end_time else '不限结束时间' }}
+                {% endif %}
             </div>
         </div>
         <div class="d-flex flex-wrap gap-2">
-            {% if exam.status != 'archived' and selected_batch.status == 'active' %}
+            {% if selected_batch and exam.status != 'archived' and selected_batch.status == 'active' %}
             <button class="btn btn-outline-primary" type="button" data-bs-toggle="collapse" data-bs-target="#edit-batch-form">调整时间与名单</button>
             <form method="post" action="{{ url_for('admin.admin_extend_exam_batch', exam_id=exam.id, batch_id=selected_batch.id) }}" class="d-flex gap-2">
                 <input class="form-control" type="datetime-local" name="end_time" required aria-label="新的结束时间">
                 <button class="btn btn-outline-primary text-nowrap" type="submit">延长时间</button>
             </form>
             {% endif %}
-            {% if exam.status != 'archived' %}<form method="post" action="{{ url_for('admin.admin_delete_exam_batch', exam_id=exam.id, batch_id=selected_batch.id) }}" onsubmit="return confirm('未开始的批次会删除；已有考试数据的批次会归档。确定继续吗？');">
+            {% if selected_batch and exam.status != 'archived' %}<form method="post" action="{{ url_for('admin.admin_delete_exam_batch', exam_id=exam.id, batch_id=selected_batch.id) }}" onsubmit="return confirm('未开始的批次会删除；已有考试数据的批次会归档。确定继续吗？');">
                 <button class="btn btn-outline-danger" type="submit">
                     <i class="bi bi-archive"></i> 删除或归档批次
                 </button>
@@ -186,7 +192,7 @@
         </div>
     </div>
 
-    {% if exam.status != 'archived' and selected_batch.status == 'active' %}
+    {% if selected_batch and exam.status != 'archived' and selected_batch.status == 'active' %}
     <div class="collapse border rounded p-3 mb-3" id="edit-batch-form">
         <form method="post" action="{{ url_for('admin.admin_update_exam_batch', exam_id=exam.id, batch_id=selected_batch.id) }}" enctype="multipart/form-data" class="row g-3" data-roster-preview="update_batch" data-exam-id="{{ exam.id }}" data-batch-id="{{ selected_batch.id }}">
             <div class="col-md-6">
@@ -234,15 +240,19 @@
     {% endif %}
 
     <div class="status-filters mb-3">
-        <a class="btn btn-sm {{ 'btn-dark' if not selected_status else 'btn-outline-dark' }}" href="{{ url_for('admin.admin_exam_detail', exam_id=exam.id, batch_id=selected_batch.id, class_name=selected_class_name, major=selected_major, course=selected_course) }}">全部 {{ total_students }}</a>
+        <a class="btn btn-sm {{ 'btn-dark' if not selected_status else 'btn-outline-dark' }}" href="{{ url_for('admin.admin_exam_detail', exam_id=exam.id, batch_id=filter_batch_id, student_id=selected_student_id, class_name=selected_class_name, major=selected_major, course=selected_course) }}">全部 {{ total_students }}</a>
         {% for status, label in status_labels.items() %}
-        <a class="btn btn-sm {{ 'btn-dark' if selected_status == status else 'btn-outline-dark' }}" href="{{ url_for('admin.admin_exam_detail', exam_id=exam.id, batch_id=selected_batch.id, status=status, class_name=selected_class_name, major=selected_major, course=selected_course) }}">{{ label }} {{ status_counts[status] }}</a>
+        <a class="btn btn-sm {{ 'btn-dark' if selected_status == status else 'btn-outline-dark' }}" href="{{ url_for('admin.admin_exam_detail', exam_id=exam.id, batch_id=filter_batch_id, student_id=selected_student_id, status=status, class_name=selected_class_name, major=selected_major, course=selected_course) }}">{{ label }} {{ status_counts[status] }}</a>
         {% endfor %}
     </div>
 
     <form method="get" action="{{ url_for('admin.admin_exam_detail', exam_id=exam.id) }}" class="student-filter-bar row g-2 align-items-end mb-3">
-        <input type="hidden" name="batch_id" value="{{ selected_batch.id }}">
+        <input type="hidden" name="batch_id" value="{{ filter_batch_id }}">
         {% if selected_status %}<input type="hidden" name="status" value="{{ selected_status }}">{% endif %}
+        <div class="col-12 col-md-3">
+            <label class="form-label small mb-1" for="student-id-filter">学号</label>
+            <input class="form-control" id="student-id-filter" name="student_id" value="{{ selected_student_id }}" placeholder="完整或部分学号" autocomplete="off">
+        </div>
         <div class="col-md-3">
             <label class="form-label small mb-1" for="student-class-filter">班级</label>
             <select class="form-select" id="student-class-filter" name="class_name">
@@ -266,7 +276,7 @@
         </div>
         <div class="col-md-3 d-flex gap-2">
             <button class="btn btn-primary flex-grow-1" type="submit"><i class="bi bi-funnel"></i> 筛选</button>
-            <a class="btn btn-outline-secondary" href="{{ url_for('admin.admin_exam_detail', exam_id=exam.id, batch_id=selected_batch.id, status=selected_status) }}" title="清除班级、专业和课程号筛选"><i class="bi bi-x-lg"></i></a>
+            <a class="btn btn-outline-secondary" href="{{ url_for('admin.admin_exam_detail', exam_id=exam.id, batch_id=filter_batch_id, status=selected_status) }}" title="清除学号、班级、专业和课程号筛选"><i class="bi bi-x-lg"></i></a>
         </div>
     </form>
 
@@ -278,16 +288,17 @@
     <div class="student-table-scroll">
         <table class="table table-hover align-middle mb-0 student-table">
             <thead>
-                <tr><th>学号</th><th>姓名</th><th>班级</th><th>专业</th><th>课程号</th><th>状态</th><th>已作答题数</th><th>已答对题数</th><th>正确率（已判分）</th><th>最后作答</th><th>作弊标记</th><th>操作</th></tr>
+                <tr><th>学号</th><th>姓名</th><th>班级</th><th>专业</th><th>课程号</th>{% if all_batches %}<th>所属批次</th>{% endif %}<th>状态</th><th>已作答题数</th><th>已答对题数</th><th>正确率（已判分）</th><th>最后作答</th><th>作弊标记</th><th>操作</th></tr>
             </thead>
             <tbody>
                 {% for student in students %}
                 <tr class="{{ 'table-danger' if student.cheating_flag|default(false) else '' }}">
                     <td>{{ student.username }}</td>
-                    <td><a class="fw-semibold text-decoration-none" href="{{ url_for('admin_student_details', user_id=student.id, exam_id=exam.id, batch_id=selected_batch.id) }}">{{ student.name or student.username }}</a></td>
+                    <td><a class="fw-semibold text-decoration-none" href="{{ url_for('admin_student_details', user_id=student.id, exam_id=exam.id, batch_id=student.batch_id|default(selected_batch_id)) }}">{{ student.name or student.username }}</a></td>
                     <td>{{ student.class_name or '-' }}</td>
                     <td>{{ student.major or '-' }}</td>
                     <td>{{ student.teacher_name or '-' }}</td>
+                    {% if all_batches %}<td>{{ student.batch_name }}</td>{% endif %}
                     <td><span class="badge {{ 'bg-success' if student.exam_status == 'completed' else 'bg-primary' if student.exam_status == 'in_progress' else 'bg-danger' if student.exam_status in ['absent', 'ended_incomplete'] else 'bg-secondary' }}">{{ student.exam_status_label }}</span></td>
                     <td>{{ student.answered_count or 0 }}/{{ total_problems }}</td>
                     <td>{{ student.completed_count }}/{{ total_problems }}</td>
@@ -301,12 +312,13 @@
                     </td>
                     <td><button type="button" class="btn btn-sm btn-outline-danger" data-bs-toggle="modal" data-bs-target="#examStudentFlagModal"
                         data-flag-url="{{ url_for('admin.admin_flag_exam_student', exam_id=exam.id, user_id=student.id) }}"
+                        data-batch-id="{{ student.batch_id|default(selected_batch_id) }}"
                         data-student-label="{{ student.username }} {{ student.name or '' }}"
                         data-flagged="{{ '1' if student.cheating_flag|default(false) else '0' }}"
                         data-note="{{ student.cheating_note|default('') }}">{{ '修改标记' if student.cheating_flag|default(false) else '标记' }}</button></td>
                 </tr>
                 {% else %}
-                <tr><td colspan="12" class="text-center text-muted py-4">当前筛选条件下没有学生</td></tr>
+                <tr><td colspan="{{ 13 if all_batches else 12 }}" class="text-center text-muted py-4">当前筛选条件下没有学生</td></tr>
                 {% endfor %}
             </tbody>
         </table>
@@ -318,7 +330,11 @@
         <div class="modal-body">
             <p id="exam-flag-student-label" class="fw-semibold"></p>
             <input type="hidden" name="csrf_token" value="{{ exam_flag_csrf|default('') }}">
-            <input type="hidden" name="batch_id" value="{{ selected_batch.id }}">
+            <input type="hidden" name="batch_id" value="" id="exam-flag-batch-id">
+            <input type="hidden" name="return_scope" value="{{ 'all' if all_batches else 'batch' }}">
+            {% for key, value in [('student_id', selected_student_id), ('major', selected_major), ('course', selected_course), ('class_name', selected_class_name), ('status', selected_status)] %}
+            <input type="hidden" name="{{ key }}" value="{{ value }}">
+            {% endfor %}
             <div class="form-check mb-3"><input class="form-check-input" type="checkbox" name="flagged" value="1" id="exam-flag-checkbox"><label class="form-check-label" for="exam-flag-checkbox">标记为作弊，导出时整行标红</label></div>
             <label class="form-label" for="exam-flag-note">事实说明或处理依据</label>
             <textarea class="form-control" rows="4" name="note" id="exam-flag-note" maxlength="1000"></textarea>
@@ -343,6 +359,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const button = event.relatedTarget;
         if (!button) return;
         form.action = button.dataset.flagUrl;
+        document.getElementById('exam-flag-batch-id').value = button.dataset.batchId;
         document.getElementById('exam-flag-student-label').textContent = button.dataset.studentLabel;
         checkbox.checked = button.dataset.flagged === '1';
         note.value = button.dataset.note || '';

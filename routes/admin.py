@@ -813,16 +813,19 @@ def create_admin_blueprint(deps):
                 (exam_id,),
             )
             batches = cursor.fetchall()
+            all_batches = request.args.get('batch_id') == 'all'
             selected_batch_id = request.args.get('batch_id', type=int)
             valid_batch_ids = {int(batch['id']) for batch in batches}
-            if selected_batch_id not in valid_batch_ids:
+            if not all_batches and selected_batch_id not in valid_batch_ids:
                 selected_batch_id = int(batches[0]['id']) if batches else None
 
             students = []
-            if selected_batch_id:
+            if selected_batch_id or all_batches:
                 cursor.execute(
                     """
                     SELECT u.id, u.username, u.name, u.class_name, u.major, u.teacher_name, s.is_active,
+                           s.batch_id, b.name AS batch_name,
+                           b.start_time AS batch_start_time, b.end_time AS batch_end_time,
                            COALESCE(f.flagged,FALSE) AS cheating_flag,
                            COALESCE(f.note,'') AS cheating_note,
                            COALESCE(q.entered_count, 0) AS entered_count,
@@ -845,37 +848,38 @@ def create_admin_blueprint(deps):
                                    WHERE ad.exam_id=aq.exam_id AND ad.user_id=aq.user_id AND ad.template_id=aq.template_id))) AS answered_count
                     FROM exam_batch_students s
                     JOIN users u ON u.id = s.user_id
+                    JOIN exam_batches b ON b.id=s.batch_id AND b.exam_id=s.exam_id
                     LEFT JOIN exam_student_flags f ON f.exam_id=s.exam_id AND f.user_id=s.user_id
                     LEFT JOIN exam_choice_sessions cs ON cs.exam_id=s.exam_id AND cs.user_id=s.user_id
                     LEFT JOIN exam_grading_done gd ON gd.exam_id=s.exam_id AND gd.user_id=s.user_id
                     LEFT JOIN exam_secure_sessions sec ON sec.exam_id=s.exam_id AND sec.user_id=s.user_id
                     LEFT JOIN (
-                        SELECT user_id, COUNT(*) AS entered_count
+                        SELECT user_id, batch_id, COUNT(*) AS entered_count
                         FROM exam_user_questions
-                        WHERE exam_id = %s AND batch_id = %s
-                        GROUP BY user_id
-                    ) q ON q.user_id = u.id
+                        WHERE exam_id = %s AND batch_id = COALESCE(%s, batch_id)
+                        GROUP BY user_id, batch_id
+                    ) q ON q.user_id = u.id AND q.batch_id = s.batch_id
                     LEFT JOIN (
-                        SELECT user_id, COUNT(DISTINCT template_id) AS completed_count
+                        SELECT user_id, batch_id, COUNT(DISTINCT template_id) AS completed_count
                         FROM (
-                            SELECT user_id, template_id, attempt_count
+                            SELECT user_id, batch_id, template_id, attempt_count
                             FROM user_responses
-                            WHERE exam_id = %s AND batch_id = %s
-                            GROUP BY user_id, template_id, attempt_count
+                            WHERE exam_id = %s AND batch_id = COALESCE(%s, batch_id)
+                            GROUP BY user_id, batch_id, template_id, attempt_count
                             HAVING SUM(CASE WHEN is_correct THEN 1 ELSE 0 END) = COUNT(*)
                         ) completed_attempts
-                        GROUP BY user_id
-                    ) c ON c.user_id = u.id
+                        GROUP BY user_id, batch_id
+                    ) c ON c.user_id = u.id AND c.batch_id = s.batch_id
                     LEFT JOIN (
-                        SELECT user_id, COUNT(*) AS answer_rows,
+                        SELECT user_id, batch_id, COUNT(*) AS answer_rows,
                                SUM(CASE WHEN is_correct THEN 1 ELSE 0 END) AS correct_rows,
                                MIN(response_time) AS first_response_time,
                                MAX(response_time) AS last_response_time
                         FROM user_responses
-                        WHERE exam_id = %s AND batch_id = %s
-                        GROUP BY user_id
-                    ) r ON r.user_id = u.id
-                    WHERE s.exam_id = %s AND s.batch_id = %s
+                        WHERE exam_id = %s AND batch_id = COALESCE(%s, batch_id)
+                        GROUP BY user_id, batch_id
+                    ) r ON r.user_id = u.id AND r.batch_id = s.batch_id
+                    WHERE s.exam_id = %s AND s.batch_id = COALESCE(%s, s.batch_id)
                     ORDER BY u.class_name, u.username
                     """,
                     (
@@ -908,8 +912,8 @@ def create_admin_blueprint(deps):
                 entered=entered,
                 completed_count=int(student.get('completed_count') or 0),
                 total_problems=total_problems,
-                start_time=selected_batch.get('start_time') if selected_batch else None,
-                end_time=selected_batch.get('end_time') if selected_batch else None,
+                start_time=student.get('batch_start_time'),
+                end_time=student.get('batch_end_time'),
                 now=now,
                 submitted=bool(student.get('submitted')),
                 grading_pending=bool(student.get('has_choices')) and not bool(student.get('grading_done')),
@@ -940,13 +944,15 @@ def create_admin_blueprint(deps):
             if str(student.get('teacher_name') or '').strip()
         })
 
+        selected_student_id = (request.args.get('student_id') or '').strip()
         selected_status = (request.args.get('status') or '').strip()
         selected_class_name = (request.args.get('class_name') or '').strip()
         selected_major = (request.args.get('major') or '').strip()
         selected_course = (request.args.get('course') or '').strip()
         visible_students = [
             student for student in students
-            if (not selected_status or student['exam_status'] == selected_status)
+            if (not selected_student_id or selected_student_id in str(student.get('username') or ''))
+            and (not selected_status or student['exam_status'] == selected_status)
             and (not selected_class_name or (student.get('class_name') or '').strip() == selected_class_name)
             and (not selected_major or (student.get('major') or '').strip() == selected_major)
             and (not selected_course or (student.get('teacher_name') or '').strip() == selected_course)
@@ -958,6 +964,8 @@ def create_admin_blueprint(deps):
             batches=batches,
             selected_batch=selected_batch,
             selected_batch_id=selected_batch_id,
+            all_batches=all_batches,
+            selected_student_id=selected_student_id,
             students=visible_students,
             total_students=len(students),
             total_problems=total_problems,
@@ -997,7 +1005,11 @@ def create_admin_blueprint(deps):
         except mysql.connector.Error:
             current_app.logger.exception('保存考试作弊标记失败: exam_id=%s user_id=%s', exam_id, user_id)
             flash('标记保存失败，请稍后重试。', 'danger')
-        return redirect(url_for('admin.admin_exam_detail', exam_id=exam_id, batch_id=batch_id))
+        return_filters = {key: request.form.get(key, '').strip()
+                          for key in ('student_id', 'major', 'course', 'class_name', 'status')}
+        return redirect(url_for('admin.admin_exam_detail', exam_id=exam_id,
+                                batch_id='all' if request.form.get('return_scope') == 'all' else batch_id,
+                                **{key: value for key, value in return_filters.items() if value}))
 
 
     @bp.route('/admin/exams/<int:exam_id>/batches/create', methods=['POST'])
