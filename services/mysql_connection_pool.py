@@ -14,6 +14,7 @@ class _ConnectionLease:
     def __init__(self, pool, connection):
         self._pool = pool
         self._connection = connection
+        self._borrowed_at = time.monotonic()
         self._close_lock = threading.Lock()
 
     def __getattr__(self, name):
@@ -34,6 +35,10 @@ class _ConnectionLease:
             if connection is None:
                 return
             self._connection = None
+        held_seconds = time.monotonic() - self._borrowed_at
+        if held_seconds >= 5:
+            logger.warning('Slow MySQL connection lease: held_seconds=%.3f pool_size=%s',
+                           held_seconds, self._pool.pool_size)
         self._pool.release(connection)
 
     def __enter__(self):

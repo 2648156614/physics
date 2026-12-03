@@ -134,6 +134,17 @@ class SebEntryRouteTests(unittest.TestCase):
                 self.assertEqual(saved[5], [4.0])
                 self.assertEqual(saved[6], [False])
 
+    def test_invalid_numeric_answers_do_not_write_or_advance(self):
+        for value in ('NaN', 'Infinity', '-Infinity', '1e309', '1e39', '-1e39', '', None, True):
+            with self.subTest(value=value):
+                namespace = self.prepare_submission()
+                response = self.client.post('/api/submit/2', json=dict(answer=value, time_taken=5))
+                self.assertEqual(response.status_code, 400)
+                self.assertFalse(response.get_json()['saved'])
+                namespace['save_user_response'].assert_not_called()
+                with self.client.session_transaction() as state:
+                    self.assertEqual(state['current_problem']['total_attempts'], 0)
+
     def test_save_failure_does_not_report_correct_or_advance_student(self):
         namespace=self.prepare_submission(save_success=False)
         response=self.client.post('/api/submit/2',json=dict(answer=4,time_taken=5,submission_id='b'*32))

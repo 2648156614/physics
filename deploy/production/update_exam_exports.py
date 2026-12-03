@@ -13,6 +13,8 @@ import sys
 from manage import ROOT, RUNTIME, STATE, CONFIG, dc, run, inspect, save, http_check, data_counts
 
 FILES = ('app.py', 'routes/admin.py', 'templates/admin_exam_detail.html',
+         'services/numeric_submission_service.py', 'services/mysql_connection_pool.py',
+         'services/exam_request_diagnostics.py',
          'services/exam_result_export_service.py', 'services/exam_student_flag_service.py',
          'routes/exam.py', 'routes/student.py', 'templates/base.html',
          'templates/dashboard.html', 'templates/problem_ajax.html')

@@ -48,6 +48,7 @@ UPSTREAM
         proxy_next_upstream off;
         location ^~ /__loadtest__/ { return 404; }
         location = /health { proxy_pass http://management; }
+        location = /favicon.ico { access_log off; return 204; }
         # Keep schedule changes and the deadline Event in the same process.
         location = /admin { proxy_pass http://management; }
         location ^~ /admin/ { proxy_pass http://management; }

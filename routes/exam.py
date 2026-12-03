@@ -10,6 +10,7 @@ from services.seb_exam_service import SEB_CONFIG_KEY_HEADER, build_finish_summar
 from services.error_recovery_service import build_seb_quit_url
 from services.generation_errors import TemplateGenerationError
 from services.submission_receipt_service import receipt_key, answer_fingerprint, restore_receipt_state
+from services.numeric_submission_service import parse_answer, parse_time
 
 
 def create_exam_blueprint(deps):
@@ -918,7 +919,7 @@ def create_exam_blueprint(deps):
     
             correct_answers = problem_data.get('correct_answers', [])
             answer_count = problem_data.get('answer_count', 1)
-            time_taken = float(data.get('time_taken', 0))
+            time_taken = parse_time(data.get('time_taken', 0))
             # 保留历史字段兼容性，后续答题不再采集切屏次数。
             switch_count = 0
             user_id = session['user_id']
@@ -977,10 +978,10 @@ def create_exam_blueprint(deps):
             user_answers = []
             for i in range(answer_count):
                 if answer_count == 1:
-                    user_answer = float(data.get('answer', 0))
+                    user_answer = parse_answer(data.get('answer'), i + 1)
                     user_answers.append(user_answer)
                 else:
-                    user_answer = float(data.get(f'answer{i + 1}', 0))
+                    user_answer = parse_answer(data.get(f'answer{i + 1}'), i + 1)
                     user_answers.append(user_answer)
     
             logger.debug("用户答案详情: %s", user_answers)
@@ -1134,7 +1135,7 @@ def create_exam_blueprint(deps):
         except ValueError as e:
             logger.error("数值转换错误: %s", e)
             saved = bool(locals().get('save_success'))
-            return jsonify(success=False, saved=saved, message='答案已保存，但页面更新失败，请联系监考教师。' if saved else '请输入有效的数字格式'), 500 if saved else 400
+            return jsonify(success=False, saved=saved, message='答案已保存，但页面更新失败，请联系监考教师。' if saved else str(e)), 500 if saved else 400
         except KeyError as e:
             logger.error("缺少必要字段: %s", e)
             saved = bool(locals().get('save_success'))

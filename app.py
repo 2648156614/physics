@@ -71,6 +71,8 @@ from utils import (
 )
 
 app.register_blueprint(auth_bp)
+from services.exam_request_diagnostics import install as install_exam_diagnostics
+install_exam_diagnostics(app)
 problem_pool_refill_lock = threading.Lock()
 problem_pool_refilling = set()
 exam_paper_prewarm_lock = threading.Lock()
@@ -1337,11 +1339,16 @@ def get_user_exam_problem_display_info(user_id, exam_id, paper_id=None, persist=
             return {}
         rows = read_assignment(exam)
         if not rows and persist:
-            # End the read snapshot before waiting for the administrative lock.
-            # Only the first formal assignment needs this lock. Recheck inside it
-            # so simultaneous requests from the same student reuse one assignment.
+            # Serialize only this student's first entry. Different students must
+            # not wait on a shared exam-row lock. Start a fresh snapshot after
+            # the membership lock, then recheck policy and any saved assignment.
             conn.rollback()
-            cursor.execute('SELECT * FROM exams WHERE id = %s FOR UPDATE', (exam_id,))
+            cursor.execute('SELECT batch_id FROM exam_batch_students '
+                           'WHERE exam_id = %s AND user_id = %s AND is_active = TRUE FOR UPDATE',
+                           (exam_id, user_id))
+            if not cursor.fetchone():
+                return {}
+            cursor.execute('SELECT * FROM exams WHERE id = %s', (exam_id,))
             exam = cursor.fetchone()
             if not exam:
                 return {}

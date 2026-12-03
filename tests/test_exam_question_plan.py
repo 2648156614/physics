@@ -295,6 +295,10 @@ class QuestionPlanDatabaseTests(unittest.TestCase):
         assign, events = self.assignment_driver()
         first = assign(1, 9)
         self.assertEqual(sum('FOR UPDATE' in e for e in events), 1)
+        locks = [e for e in events if 'FOR UPDATE' in e]
+        self.assertIn('exam_batch_students', locks[0])
+        self.assertIn('user_id = %s', locks[0])
+        self.assertFalse(any('FROM exams' in e and 'FOR UPDATE' in e for e in events))
         self.assertLess(events.index('commit'), events.index('close'))
         self.assertLess(events.index('close'), events.index('cache'))
         self.assertEqual(len(first), 8)
