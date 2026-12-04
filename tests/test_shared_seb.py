@@ -53,11 +53,30 @@ class SharedEntryTests(unittest.TestCase):
         self.assertEqual(response.headers['Cache-Control'], 'no-store')
         self.deps['render_template'].assert_called_once_with('seb_exams.html', exams=shared)
 
-    def test_not_started_and_ended_exams_do_not_auto_enter(self):
+    def test_waits_on_dashboard_for_next_assigned_shared_exam(self):
         self.login()
-        for status in ('not_started', 'ended'):
-            self.deps['get_user_available_exams'].return_value = [dict(id=9, seb_required=True, seb_config_mode='shared', access_allowed=False, access_status=status)]
-            self.assertEqual(self.client.get('/seb/exams', headers=self.headers('/seb/exams')).status_code, 200)
+        self.deps['get_user_available_exams'].return_value = [
+            dict(id=10, seb_required=True, seb_config_mode='shared', access_allowed=False,
+                 access_status='not_started', start_time=datetime(2026, 12, 5, 10)),
+            dict(id=11, seb_required=True, seb_config_mode='exam', access_allowed=False,
+                 access_status='not_started', start_time=datetime(2026, 12, 5, 8)),
+            dict(id=9, seb_required=True, seb_config_mode='shared', access_allowed=False,
+                 access_status='not_started', start_time=datetime(2026, 12, 5, 9)),
+        ]
+        response = self.client.get('/seb/exams', headers=self.headers('/seb/exams'))
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.headers['Location'], '/dashboard?exam_id=9')
+        self.assertEqual(response.headers['Cache-Control'], 'no-store')
+        self.deps['render_template'].assert_not_called()
+        self.deps['get_user_exam_problem_display_info'].assert_not_called()
+        self.deps['record_secure_exam_entry'].assert_not_called()
+
+    def test_ended_exam_does_not_auto_enter(self):
+        self.login()
+        self.deps['get_user_available_exams'].return_value = [
+            dict(id=9, seb_required=True, seb_config_mode='shared', access_allowed=False, access_status='ended'),
+        ]
+        self.assertEqual(self.client.get('/seb/exams', headers=self.headers('/seb/exams')).status_code, 200)
         self.deps['fetch_problem_from_pool'].assert_not_called()
 
     def test_no_assignment_shows_empty_list(self):

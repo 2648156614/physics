@@ -285,10 +285,27 @@ class SebEntryRouteTests(unittest.TestCase):
         self.assertEqual(response.headers['Location'], '/dashboard')
         self.deps['fetch_problem_from_pool'].assert_not_called()
         self.deps['get_user_available_exams'].return_value = [{'id': 9, 'paper_id': 10}]
-        self.deps['get_user_exam_access'].return_value = {'allowed': False, 'message': '考试尚未开始'}
+        self.deps['get_user_exam_access'].return_value = {'allowed': False, 'status': 'not_started'}
         response = self.client.get('/seb/continue/9')
-        self.assertIn('/dashboard', response.headers['Location'])
+        self.assertEqual(response.headers['Location'], '/dashboard?exam_id=9')
         self.deps['fetch_problem_from_pool'].assert_not_called()
+
+    def test_early_answer_request_requires_valid_seb_before_dashboard_wait(self):
+        self.login_student()
+        self.deps['get_user_exam_access'].return_value = {'allowed': False, 'status': 'not_started'}
+        answer_url = '/problem_ajax/1?exam_id=9'
+        self.deps['validate_seb_exam_request'].return_value = (False, '请使用 SEB')
+        response = self.client.get(answer_url)
+        self.assertEqual(response.status_code, 403)
+        self.deps['render_template'].assert_called_once_with(
+            'seb_required.html', exam=self.deps['get_exam_by_id'].return_value, message='请使用 SEB'
+        )
+
+        self.deps['validate_seb_exam_request'].return_value = (True, None)
+        response = self.client.get(answer_url)
+        self.assertEqual(response.headers['Location'], '/dashboard?exam_id=9')
+        self.deps['get_user_exam_problem_display_info'].assert_not_called()
+        self.deps['record_secure_exam_entry'].assert_not_called()
 
     def test_resume_does_not_fall_back_to_another_exam(self):
         self.login_student()

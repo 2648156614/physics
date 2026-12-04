@@ -160,9 +160,13 @@ def create_exam_blueprint(deps):
         open_exams = [item for item in exams if item.get('access_allowed')]
         if len(open_exams) == 1:
             response = redirect(url_for('exam.seb_continue', exam_id=open_exams[0]['id']))
-            response.headers['Cache-Control'] = 'no-store'
-            return response
-        response = make_response(render_template('seb_exams.html', exams=exams))
+        else:
+            upcoming_exams = [item for item in exams if item.get('access_status') == 'not_started']
+            if not open_exams and upcoming_exams:
+                next_exam = min(upcoming_exams, key=lambda item: item['start_time'])
+                response = redirect(url_for('dashboard', exam_id=next_exam['id']))
+            else:
+                response = make_response(render_template('seb_exams.html', exams=open_exams or exams))
         response.headers['Cache-Control'] = 'no-store'
         return response
 
@@ -219,7 +223,8 @@ def create_exam_blueprint(deps):
             return blocked
         exam_access = get_user_exam_access(session['user_id'], exam_id, available_exams=available_exams)
         if not exam_access['allowed']:
-            flash(exam_access['message'], 'warning')
+            if exam_access.get('status') != 'not_started':
+                flash(exam_access['message'], 'warning')
             return redirect(url_for('dashboard', exam_id=exam_id))
         session['selected_exam_id'] = exam_id
         session['selected_exam_paper_id'] = exam['paper_id']
@@ -663,13 +668,14 @@ def create_exam_blueprint(deps):
         exam_access = get_user_exam_access(
             session['user_id'], selected_exam_id, available_exams=available_exams
         )
-        if not exam_access['allowed']:
-            flash(exam_access['message'], 'warning')
-            return redirect(url_for('dashboard'))
         exam = get_exam_by_id(selected_exam_id)
         blocked = seb_guard(exam)
         if blocked:
             return blocked
+        if not exam_access['allowed']:
+            if exam_access.get('status') != 'not_started':
+                flash(exam_access['message'], 'warning')
+            return redirect(url_for('dashboard', exam_id=selected_exam_id))
         mark_stage('access')
     
         # 根据显示序号获取实际ID
