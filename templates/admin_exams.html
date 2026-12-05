@@ -4,24 +4,62 @@
 {% block content %}
 <header class="exam-page-heading">
     <h1>考试管理</h1>
-    <a href="{{ url_for('admin_dashboard') }}" class="btn btn-outline-secondary">返回后台</a>
-</header>
-
-<details class="exam-admin-panel exam-shared-settings mb-3" id="shared-seb-settings">
-    <summary class="exam-section-heading">统一 SEB 配置{% if not shared_seb.seb_config_key %} · 尚未配置{% endif %}</summary>
-    <div class="card-body">
-        <p>只需制作一次配置文件。以后新建考试、调整名单和时间或更新网站，都可以继续使用。</p>
-        <p class="mb-2">Start URL：<code class="user-select-all">{{ url_for('exam.seb_shared_start', _external=True) }}</code></p>
-        <p>Quit URL：<code class="user-select-all">{{ url_for('exam.seb_shared_quit', token=shared_seb.seb_quit_token, _external=True) }}</code></p>
-        <form method="post" action="{{ url_for('admin.update_shared_seb') }}" class="vstack gap-3">
-            <div><label class="form-label" for="shared-key">统一 Config Key</label>
-                <input id="shared-key" class="form-control font-monospace" name="config_key" value="{{ shared_seb.seb_config_key or '' }}" pattern="[a-fA-F0-9]{64}" maxlength="64" required></div>
-            <div class="form-text">在 SEB 配置工具填写以上地址，启用 Config Key 请求校验，保存 .seb 文件后，将最终 Config Key 粘贴到这里。打开文件即可验证并登录，无须改成测试地址。</div>
-            <label class="form-check"><input class="form-check-input" type="checkbox" name="retire_previous">停用旧的统一配置（会影响仍使用旧文件的学生）</label>
-            <div><button class="btn btn-primary" type="submit">保存统一配置</button></div>
-        </form>
+    <div class="dropdown" id="shared-seb-settings">
+        <button type="button" class="btn btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown"
+                data-bs-auto-close="outside" aria-expanded="false">
+            <i class="bi bi-shield-lock me-1" aria-hidden="true"></i>SEB 设置
+        </button>
+        <div class="dropdown-menu dropdown-menu-end exam-seb-menu p-3">
+            <section data-exam-security aria-labelledby="exam-seb-title">
+                <h2 class="h6 mb-2" id="exam-seb-title">{{ '本场考试' if editing_exam else '新建考试' }}</h2>
+                {% set config_mode = (editing_exam.seb_config_mode or 'exam') if editing_exam else 'shared' %}
+                <div class="exam-seb-row">
+                    <label class="form-check mb-0"><input class="form-check-input" type="checkbox" name="seb_required" form="exam-settings-form" {% if editing_exam and editing_exam.seb_required %}checked{% endif %}> 使用 SEB</label>
+                    <input type="hidden" name="seb_config_mode" form="exam-settings-form" value="{{ config_mode }}">
+                    <select class="form-select" aria-label="SEB 配置方式" data-seb-modes {% if not (editing_exam and editing_exam.seb_required) %}disabled{% endif %}>
+                        <option value="shared" {% if config_mode == 'shared' %}selected{% endif %}>统一配置</option>
+                        <option value="exam" {% if config_mode != 'shared' %}selected{% endif %}>独立配置</option>
+                    </select>
+                    <button type="button" class="btn btn-outline-secondary" data-seb-open aria-expanded="false" aria-controls="exam-seb-independent" disabled>配置</button>
+                </div>
+                <div class="mt-3" id="exam-seb-independent" data-seb-independent hidden>
+                    <label class="form-label" for="exam-seb-key">本场 Config Key</label>
+                    <input class="form-control font-monospace" id="exam-seb-key" name="seb_config_key" form="exam-settings-form" maxlength="64" value="{{ editing_exam.seb_config_key or '' if editing_exam else '' }}" placeholder="64 位 Config Key，可先留空">
+                    {% if editing_exam %}
+                    <label class="form-check mt-2"><input class="form-check-input" type="checkbox" name="retire_previous_seb_keys" form="exam-settings-form"> 停用旧配置（当前保留 {{ previous_seb_key_count }} 个）</label>
+                    {% if editing_exam.seb_quit_token %}
+                    <div class="small mt-3">
+                        <div class="text-muted">SEB Start URL</div>
+                        <code class="user-select-all">{{ url_for('exam.seb_start', exam_id=editing_exam.id, _external=True) }}</code>
+                        <div class="text-muted mt-2">SEB Quit URL</div>
+                        <code class="user-select-all">{{ url_for('exam.seb_quit', token=editing_exam.seb_quit_token, _external=True) }}</code>
+                        <div class="text-muted mt-2">教师 SEB 测试地址（不生成正式题单）</div>
+                        <code class="user-select-all">{{ url_for('exam.seb_test', exam_id=editing_exam.id, _external=True) }}</code>
+                        <div class="text-muted mt-1">可临时作为 Start URL 检查 SEB 配置。测试后改回正式地址，保存并重新同步 Config Key。</div>
+                    </div>
+                    {% endif %}
+                    {% endif %}
+                </div>
+                <p class="form-text mb-0">随考试表单一起保存。</p>
+            </section>
+            <details class="border-top mt-3 pt-3" data-shared-seb-form>
+                <summary class="fw-semibold">统一 SEB 配置{% if not shared_seb.seb_config_key %} · 尚未配置{% endif %}</summary>
+                <div class="pt-3">
+                    <p>只需制作一次配置文件。以后新建考试、调整名单和时间或更新网站，都可以继续使用。</p>
+                    <p class="mb-2">Start URL：<code class="user-select-all">{{ url_for('exam.seb_shared_start', _external=True) }}</code></p>
+                    <p>Quit URL：<code class="user-select-all">{{ url_for('exam.seb_shared_quit', token=shared_seb.seb_quit_token, _external=True) }}</code></p>
+                    <form method="post" action="{{ url_for('admin.update_shared_seb') }}" class="vstack gap-3">
+                        <div><label class="form-label" for="shared-key">统一 Config Key</label>
+                            <input id="shared-key" class="form-control font-monospace" name="config_key" value="{{ shared_seb.seb_config_key or '' }}" pattern="[a-fA-F0-9]{64}" maxlength="64" required></div>
+                        <div class="form-text">在 SEB 配置工具填写以上地址，启用 Config Key 请求校验，保存 .seb 文件后，将最终 Config Key 粘贴到这里。打开文件即可验证并登录，无须改成测试地址。</div>
+                        <label class="form-check"><input class="form-check-input" type="checkbox" name="retire_previous">停用旧的统一配置（会影响仍使用旧文件的学生）</label>
+                        <div><button class="btn btn-primary" type="submit">保存统一配置</button></div>
+                    </form>
+                </div>
+            </details>
+        </div>
     </div>
-</details>
+</header>
 <div class="exam-admin-layout">
     <section class="exam-admin-panel" aria-labelledby="exam-list-title">
         <div class="exam-panel-heading">
@@ -81,7 +119,7 @@
     <section class="exam-admin-panel" id="exam-editor" aria-labelledby="exam-editor-title">
         <div class="exam-panel-heading"><h2 id="exam-editor-title"><i class="bi bi-pencil-square" aria-hidden="true"></i> {{ '编辑考试' if editing_exam else '创建考试' }}</h2></div>
         <form method="post" action="{{ url_for('admin.admin_update_exam', exam_id=editing_exam.id) if editing_exam else url_for('admin.admin_create_exam') }}"
-              class="exam-editor" data-question-planner data-options-url="{{ url_for('admin.exam_question_options', exam_id=editing_exam.id if editing_exam else none) }}">
+              id="exam-settings-form" class="exam-editor" data-question-planner data-options-url="{{ url_for('admin.exam_question_options', exam_id=editing_exam.id if editing_exam else none) }}">
             <input type="hidden" name="{{ 'settings_only' if editing_exam else 'schedule_later' }}" value="1">
             <section class="exam-form-section">
                 <h3 class="exam-section-heading">基本信息</h3>
@@ -116,41 +154,6 @@
                 </div>
             </section>
 
-            <section class="exam-form-section" data-exam-security>
-                <h3 class="exam-section-heading">考试安全</h3>
-                <div class="exam-section-body">
-                    {% set config_mode = (editing_exam.seb_config_mode or 'exam') if editing_exam else 'shared' %}
-                    <div class="exam-seb-row">
-                        <label class="form-check mb-0"><input class="form-check-input" type="checkbox" name="seb_required" {% if editing_exam and editing_exam.seb_required %}checked{% endif %}> 使用 SEB</label>
-                        <input type="hidden" name="seb_config_mode" value="{{ config_mode }}">
-                        <select class="form-select" aria-label="SEB 配置方式" data-seb-modes {% if not (editing_exam and editing_exam.seb_required) %}disabled{% endif %}>
-                            <option value="shared" {% if config_mode == 'shared' %}selected{% endif %}>统一配置</option>
-                            <option value="exam" {% if config_mode != 'shared' %}selected{% endif %}>独立配置</option>
-                        </select>
-                        <button type="button" class="btn btn-outline-secondary" data-seb-open disabled>配置</button>
-                    </div>
-                    <dialog class="exam-config-dialog" data-seb-independent aria-labelledby="exam-seb-dialog-title">
-                        <h4 id="exam-seb-dialog-title">独立 SEB 配置</h4>
-                        <label class="form-label" for="exam-seb-key">本场 Config Key</label>
-                        <input class="form-control font-monospace" id="exam-seb-key" name="seb_config_key" maxlength="64" value="{{ editing_exam.seb_config_key or '' if editing_exam else '' }}" placeholder="64 位 Config Key，可先留空">
-                        {% if editing_exam %}
-                        <label class="form-check mt-2"><input class="form-check-input" type="checkbox" name="retire_previous_seb_keys"> 停用旧配置（当前保留 {{ previous_seb_key_count }} 个）</label>
-                        {% if editing_exam.seb_quit_token %}
-                        <div class="small mt-3">
-                            <div class="text-muted">SEB Start URL</div>
-                            <code class="user-select-all">{{ url_for('exam.seb_start', exam_id=editing_exam.id, _external=True) }}</code>
-                            <div class="text-muted mt-2">SEB Quit URL</div>
-                            <code class="user-select-all">{{ url_for('exam.seb_quit', token=editing_exam.seb_quit_token, _external=True) }}</code>
-                            <div class="text-muted mt-2">教师 SEB 测试地址（不生成正式题单）</div>
-                            <code class="user-select-all">{{ url_for('exam.seb_test', exam_id=editing_exam.id, _external=True) }}</code>
-                            <div class="text-muted mt-1">可临时作为 Start URL 检查 SEB 配置。测试后改回正式地址，保存并重新同步 Config Key。</div>
-                        </div>
-                        {% endif %}
-                        {% endif %}
-                        <div class="exam-editor-actions mt-3"><button class="btn btn-primary" type="button" data-seb-close>完成</button></div>
-                    </dialog>
-                </div>
-            </section>
             {% if not editing_exam %}<p class="form-text mb-0">创建后，在考试详情添加批次、导入学生并设置起止时间。</p>{% endif %}
             <div class="exam-editor-actions">
                 <a class="btn btn-outline-secondary" href="{{ url_for('admin.admin_exam_detail', exam_id=editing_exam.id) if editing_exam else url_for('admin_dashboard') }}">取消</a>
@@ -179,5 +182,5 @@
 
 {% block scripts %}
 <script src="{{ url_for('static', filename='js/exam-question-planner.js', v='2') }}"></script>
-<script src="{{ url_for('static', filename='js/exam-admin.js', v='2') }}"></script>
+<script src="{{ url_for('static', filename='js/exam-admin.js', v='3') }}"></script>
 {% endblock %}

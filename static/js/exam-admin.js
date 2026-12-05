@@ -2,7 +2,10 @@
     'use strict';
 
     const sharedSettings = document.getElementById('shared-seb-settings');
-    if (sharedSettings && location.hash === '#shared-seb-settings') sharedSettings.open = true;
+    if (sharedSettings && location.hash === '#shared-seb-settings') {
+        sharedSettings.querySelector('[data-shared-seb-form]').open = true;
+        bootstrap.Dropdown.getOrCreateInstance(sharedSettings.querySelector('[data-bs-toggle="dropdown"]')).show();
+    }
 
     const examRows = document.querySelector('[data-exam-rows]');
     if (examRows) {
@@ -45,22 +48,27 @@
         const required = section.querySelector('[name="seb_required"]');
         const mode = section.querySelector('[data-seb-modes]');
         const modeValue = section.querySelector('[name="seb_config_mode"]');
-        const dialog = section.querySelector('[data-seb-independent]');
+        const independent = section.querySelector('[data-seb-independent]');
         const open = section.querySelector('[data-seb-open]');
-        const close = section.querySelector('[data-seb-close]');
 
         function syncSecurity() {
             modeValue.value = mode.value;
             mode.disabled = !required.checked;
             open.disabled = mode.disabled || mode.value !== 'exam';
-            dialog.querySelectorAll('input').forEach(input => { input.disabled = open.disabled; });
+            independent.querySelectorAll('input').forEach(input => { input.disabled = open.disabled; });
+            if (open.disabled) {
+                independent.hidden = true;
+                open.setAttribute('aria-expanded', 'false');
+            }
         }
 
         required.addEventListener('change', syncSecurity);
         mode.addEventListener('change', syncSecurity);
-        open.addEventListener('click', () => dialog.showModal());
-        close.addEventListener('click', () => dialog.close());
-        dialog.addEventListener('keydown', event => {
+        open.addEventListener('click', () => {
+            independent.hidden = !independent.hidden;
+            open.setAttribute('aria-expanded', String(!independent.hidden));
+        });
+        independent.addEventListener('keydown', event => {
             if (event.key === 'Enter' && event.target.tagName === 'INPUT') event.preventDefault();
         });
         syncSecurity();
