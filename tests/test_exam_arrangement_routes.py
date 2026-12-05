@@ -275,7 +275,10 @@ class ArrangementRouteTests(unittest.TestCase):
         context['editing_exam'] = None
         create_html = env.get_template('admin_exams.html').render(**context)
         self.assertIn('schedule_later', create_html)
-        self.assertIn('data-single-paper', create_html)
+        self.assertIn('data-question-planner', create_html)
+        self.assertIn('data-paper-options', create_html)
+        self.assertIn('data-question-dialog', create_html)
+        self.assertIn('select class="form-select" aria-label="SEB 配置方式"', create_html)
         self.assertNotIn('value="retake"', create_html)
         batch = dict(id=7,name='default',start_time=None,end_time=None,status='active',student_count=1)
         context = dict(exam=exam,batches=[batch],selected_batch=batch,selected_batch_id=7,total_students=1,

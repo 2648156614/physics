@@ -1,3 +1,4 @@
+{% set show_admin_sidebar = is_admin and request.path.startswith('/admin') and request.endpoint != 'exam.exam_lobby_preview' %}
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
@@ -12,6 +13,7 @@
     <link href="{{ url_for('static', filename='vendor/bootstrap-5.1.3/css/bootstrap.min.css') }}" rel="stylesheet">
     <link rel="stylesheet" href="{{ url_for('static', filename='vendor/bootstrap-icons-1.11.0/bootstrap-icons.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    {% if show_admin_sidebar %}<link rel="stylesheet" href="{{ url_for('static', filename='css/exam-admin.css', v='shell1') }}">{% endif %}
     {% block extra_head %}{% endblock %}
 
     <!-- 移动端适配CSS -->
@@ -287,68 +289,35 @@
     <script id="MathJax-script" defer src="{{ url_for('static', filename='vendor/mathjax-3.2.2/es5/tex-mml-chtml.js') }}" onerror="window.physicsMath.fail(new Error('公式引擎文件加载失败'))"></script>
 </head>
 <!-- 关键：添加移动端检测类 -->
-<body class="{% if is_mobile %}mobile-device{% else %}desktop-device{% endif %} {% if is_touch %}touch-device{% endif %} {% block body_class %}{% endblock %}">
+<body class="{% if is_mobile %}mobile-device{% else %}desktop-device{% endif %} {% if is_touch %}touch-device{% endif %} {% if show_admin_sidebar %}exam-admin-page {% endif %}{% block body_class %}{% endblock %}">
 
-    {% set show_admin_sidebar = is_admin and request.path.startswith('/admin') and request.endpoint != 'exam.exam_lobby_preview' %}
-    {% macro render_admin_sidebar(prefix) %}
+    {% macro render_admin_sidebar() %}
         {% set exam_student_detail = request.path.startswith('/admin/student/') and request.args.get('exam_id') %}
-        {% set exam_active = request.path.startswith('/admin/exams') or exam_student_detail or (request.endpoint in ['admin_all_problems_stats', 'admin.admin_export_all_student_analytics'] and request.args.get('exam_id')) %}
+        {% set stats_active = request.endpoint in ['admin_all_problems_stats', 'student.admin_all_problems_stats', 'student.admin_analytics'] or request.path.startswith('/admin/analytics') %}
+        {% set exam_active = request.path.startswith('/admin/exams') or exam_student_detail %}
         {% set user_active = request.path.startswith('/admin/users') or request.path.startswith('/admin/students/') or (request.path.startswith('/admin/student/') and not exam_student_detail) %}
         {% set question_active = request.path.startswith('/admin/manage_problems') or request.path.startswith('/admin/add_problem') or request.path.startswith('/admin/edit_problem') or request.path.startswith('/admin/exam_papers') %}
-        <div class="admin-sidebar-heading">后台导航</div>
         <nav aria-label="管理员导航">
-            <a class="admin-sidebar-home {{ 'active' if request.path == '/admin' else '' }}" href="{{ url_for('admin_dashboard') }}">
-                <i class="bi bi-grid me-2"></i> 首页
+            {% for label, icon, link, active in [
+                ('首页', 'grid', url_for('admin_dashboard'), request.path == '/admin'),
+                ('考试管理', 'calendar-check', url_for('admin.admin_exams'), exam_active),
+                ('题库管理', 'journals', url_for('admin_manage_problems'), question_active),
+                ('添加题目', 'plus-square', url_for('admin_add_problem'), false),
+                ('班级与学生', 'people', url_for('admin_user_management'), user_active),
+                ('答题统计', 'bar-chart', url_for('admin_all_problems_stats'), stats_active),
+                ('SEB 配置', 'shield-lock', url_for('admin.admin_exams', _anchor='shared-seb-settings'), false)
+            ] %}
+            <a class="admin-sidebar-home{{ ' active' if active else '' }}" href="{{ link }}"{% if active %} aria-current="location"{% endif %}>
+                <i class="bi bi-{{ icon }} me-2" aria-hidden="true"></i> {{ label }}
             </a>
-
-            {% if request.path == '/admin' %}
-            <a class="admin-sidebar-home" href="{{ url_for('admin.admin_exams') }}"><i class="bi bi-calendar-check me-2"></i> 考试管理</a>
-            <a class="admin-sidebar-home" href="{{ url_for('admin_manage_problems') }}"><i class="bi bi-journals me-2"></i> 题库管理</a>
-            <a class="admin-sidebar-home" href="{{ url_for('admin_user_management') }}"><i class="bi bi-people me-2"></i> 班级与学生</a>
-            <a class="admin-sidebar-home" href="{{ url_for('admin_all_problems_stats') }}"><i class="bi bi-bar-chart me-2"></i> 答题统计</a>
-            <a class="admin-sidebar-home" href="{{ url_for('admin.admin_exams', _anchor='shared-seb-settings') }}"><i class="bi bi-shield-lock me-2"></i> SEB 配置</a>
-            {% else %}
-            <div class="admin-sidebar-group">
-                <button class="admin-sidebar-toggle {{ 'active' if exam_active else '' }}" type="button"
-                        data-bs-toggle="collapse" data-bs-target="#{{ prefix }}-exam-menu"
-                        aria-expanded="{{ 'true' if exam_active else 'false' }}" aria-controls="{{ prefix }}-exam-menu">
-                    <i class="bi bi-calendar-check me-2"></i> 考试管理
-                    <i class="bi bi-chevron-down admin-sidebar-chevron"></i>
-                </button>
-                <div class="collapse {{ 'show' if exam_active else '' }} admin-sidebar-submenu" id="{{ prefix }}-exam-menu">
-                    <a class="admin-sidebar-link {{ 'active' if request.path == '/admin/exams' else '' }}" href="{{ url_for('admin.admin_exams') }}">考试列表与设置</a>
-                </div>
-            </div>
-
-            <div class="admin-sidebar-group">
-                <button class="admin-sidebar-toggle {{ 'active' if user_active else '' }}" type="button"
-                        data-bs-toggle="collapse" data-bs-target="#{{ prefix }}-user-menu"
-                        aria-expanded="{{ 'true' if user_active else 'false' }}" aria-controls="{{ prefix }}-user-menu">
-                    <i class="bi bi-people me-2"></i> 用户管理
-                    <i class="bi bi-chevron-down admin-sidebar-chevron"></i>
-                </button>
-                <div class="collapse {{ 'show' if user_active else '' }} admin-sidebar-submenu" id="{{ prefix }}-user-menu">
-                    <a class="admin-sidebar-link {{ 'active' if request.path == '/admin/users' else '' }}" href="{{ url_for('admin_user_management') }}">学生账户</a>
-                </div>
-            </div>
-
-            <div class="admin-sidebar-group">
-                <button class="admin-sidebar-toggle {{ 'active' if question_active else '' }}" type="button"
-                        data-bs-toggle="collapse" data-bs-target="#{{ prefix }}-question-menu"
-                        aria-expanded="{{ 'true' if question_active else 'false' }}" aria-controls="{{ prefix }}-question-menu">
-                    <i class="bi bi-journals me-2"></i> 题库管理
-                    <i class="bi bi-chevron-down admin-sidebar-chevron"></i>
-                </button>
-                <div class="collapse {{ 'show' if question_active else '' }} admin-sidebar-submenu" id="{{ prefix }}-question-menu">
-                    <a class="admin-sidebar-link {{ 'active' if request.path == '/admin/manage_problems' else '' }}" href="{{ url_for('admin_manage_problems') }}">进入题库</a>
-                    <a class="admin-sidebar-link {{ 'active' if request.path == '/admin/add_problem' else '' }}" href="{{ url_for('admin_add_problem') }}">添加题目</a>
-                </div>
-            </div>
-            {% endif %}
+            {% endfor %}
         </nav>
     {% endmacro %}
 
     {% block navbar %}
+    {% if show_admin_sidebar %}
+    {% with admin_shell_title = self.title() %}{% include 'admin_navbar.html' %}{% endwith %}
+    {% else %}
     <nav class="navbar navbar-expand-lg navbar-dark bg-primary">
         <div class="container">
             <a class="navbar-brand" href="/">
@@ -440,12 +409,13 @@
             </div>
         </div>
     </nav>
+    {% endif %}
     {% endblock %}
 
     {% if show_admin_sidebar %}
     <div class="admin-workspace">
         <aside class="admin-sidebar-desktop">
-            {{ render_admin_sidebar('desktop') }}
+            {{ render_admin_sidebar() }}
         </aside>
         <main class="admin-main">
             <button class="btn btn-outline-primary admin-mobile-menu-button" type="button" data-bs-toggle="offcanvas" data-bs-target="#adminMobileSidebar" aria-controls="adminMobileSidebar">
@@ -457,7 +427,7 @@
                     <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="关闭"></button>
                 </div>
                 <div class="offcanvas-body pt-0">
-                    {{ render_admin_sidebar('mobile') }}
+                    {{ render_admin_sidebar() }}
                 </div>
             </div>
     {% endif %}

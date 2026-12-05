@@ -43,85 +43,29 @@
 
     document.querySelectorAll('[data-exam-security]').forEach(section => {
         const required = section.querySelector('[name="seb_required"]');
-        const modes = section.querySelector('[data-seb-modes]');
-        const independent = section.querySelector('[data-seb-independent]');
+        const mode = section.querySelector('[data-seb-modes]');
+        const modeValue = section.querySelector('[name="seb_config_mode"]');
+        const dialog = section.querySelector('[data-seb-independent]');
+        const open = section.querySelector('[data-seb-open]');
+        const close = section.querySelector('[data-seb-close]');
+
         function syncSecurity() {
-            modes.hidden = !required.checked;
-            independent.hidden = !required.checked || !section.querySelector('[name="seb_config_mode"][value="exam"]').checked;
-            independent.querySelectorAll('input').forEach(input => { input.disabled = independent.hidden; });
+            modeValue.value = mode.value;
+            mode.disabled = !required.checked;
+            open.disabled = mode.disabled || mode.value !== 'exam';
+            dialog.querySelectorAll('input').forEach(input => { input.disabled = open.disabled; });
         }
-        section.addEventListener('change', syncSecurity);
+
+        required.addEventListener('change', syncSecurity);
+        mode.addEventListener('change', syncSecurity);
+        open.addEventListener('click', () => dialog.showModal());
+        close.addEventListener('click', () => dialog.close());
+        dialog.addEventListener('keydown', event => {
+            if (event.key === 'Enter' && event.target.tagName === 'INPUT') event.preventDefault();
+        });
         syncSecurity();
     });
 
     const drawer = document.getElementById('new-batch-form');
     if (drawer) document.body.append(drawer);
-
-    const form = document.querySelector('[data-single-paper]');
-    if (!form) return;
-    const paper = form.elements.paper_id;
-    const random = form.querySelector('#exam-random');
-    const mandatory = form.querySelector('[data-mandatory-list]');
-    const selection = form.querySelector('[data-mandatory-selection]');
-    const summary = form.querySelector('[data-plan-summary]');
-    const error = form.querySelector('[data-plan-error]');
-    const submit = form.querySelector('[type="submit"]');
-    let questions = null;
-
-    function syncPlan() {
-        const choices = Array.from(mandatory.querySelectorAll('input'));
-        const selected = choices.filter(input => input.checked);
-        const extra = random.valueAsNumber;
-        random.max = String(choices.length - selected.length);
-        selection.textContent = selected.map(input => input.dataset.questionName).join('、') || '未选择';
-        summary.textContent = paper.value && questions
-            ? `必考 ${selected.length} 道 + 额外随机 ${Number.isInteger(extra) ? extra : 0} 道 = 每人 ${selected.length + (Number.isInteger(extra) ? extra : 0)} 道`
-            : '请先选择题库。';
-        const valid = Boolean(questions && paper.value && random.validity.valid && selected.length + extra > 0);
-        error.hidden = !questions || !paper.value || valid;
-        if (questions && paper.value && !valid) {
-            error.textContent = choices.length ? '每人至少作答 1 题，随机题数不得超过题库剩余题量。' : '所选题库暂无可用题目。';
-        }
-        form.elements.question_plan.value = valid ? JSON.stringify([{
-            paper_id: Number(paper.value), mandatory_ids: selected.map(input => Number(input.value)), random_count: extra
-        }]) : '';
-        form.elements.question_count.value = valid ? String(selected.length + extra) : '';
-        submit.disabled = !valid;
-        return valid;
-    }
-
-    function selectPaper() {
-        mandatory.replaceChildren();
-        random.value = '0';
-        const pool = (questions || []).filter(item => Number(item.paper_id) === Number(paper.value));
-        for (const item of pool) {
-            const label = document.createElement('label');
-            label.className = 'exam-question-option';
-            const input = document.createElement('input');
-            input.type = 'checkbox';
-            input.className = 'form-check-input';
-            input.value = String(item.id);
-            input.dataset.questionName = item.template_name;
-            label.append(input, document.createTextNode(item.template_name));
-            mandatory.append(label);
-        }
-        if (!pool.length) mandatory.textContent = '请先选择有可用题目的题库。';
-        syncPlan();
-    }
-
-    paper.addEventListener('change', selectPaper);
-    mandatory.addEventListener('change', syncPlan);
-    random.addEventListener('input', syncPlan);
-    form.addEventListener('submit', event => { if (!syncPlan()) event.preventDefault(); });
-    fetch('/admin/exams/question-options', {cache: 'no-store'})
-        .then(async response => {
-            const data = await response.json();
-            if (!response.ok || !data.success) throw new Error('题库加载失败');
-            questions = data.questions;
-            selectPaper();
-        })
-        .catch(() => {
-            error.textContent = '题库加载失败，请刷新页面重试。';
-            error.hidden = false;
-        });
 })();

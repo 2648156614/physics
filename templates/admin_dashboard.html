@@ -1,41 +1,9 @@
 {% extends "base.html" %}
 
-{% block title %}后台首页{% endblock %}
-{% block body_class %}exam-admin-page exam-overview-page{% endblock %}
+{% block title %}系统首页{% endblock %}
+{% block body_class %}exam-overview-page{% endblock %}
 {% block extra_head %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/exam-admin.css') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/admin-overview.css') }}">
-{% endblock %}
-
-{% block navbar %}
-<header class="overview-topbar">
-    <a class="overview-brand" href="{{ url_for('admin_dashboard') }}">
-        <i class="bi bi-mortarboard" aria-hidden="true"></i>
-        <span><strong>大学物理考试系统</strong><small>Physics Examination System</small></span>
-    </a>
-    <div class="overview-topbar-main">
-        <span class="overview-topbar-title">系统首页</span>
-        <div class="overview-account">
-            {% if attention_items %}
-            <a class="overview-attention-link" href="#attention-heading" aria-label="{{ attention_items|length }} 项需要处理">
-                <i class="bi bi-bell" aria-hidden="true"></i><span aria-hidden="true">{{ attention_items|length }}</span>
-            </a>
-            {% endif %}
-            <div class="dropdown">
-                <button class="overview-account-button" type="button" data-bs-toggle="dropdown" aria-expanded="false">
-                    <img src="{{ url_for('static', filename='avatars/' ~ avatar_filename) }}" alt="" width="34" height="34">
-                    <span>{{ display_name or '管理员' }}</span><i class="bi bi-chevron-down" aria-hidden="true"></i>
-                </button>
-                <ul class="dropdown-menu dropdown-menu-end">
-                    <li><button class="dropdown-item" data-bs-toggle="modal" data-bs-target="#avatarModal" type="button">切换头像</button></li>
-                    <li><button class="dropdown-item" data-bs-toggle="modal" data-bs-target="#passwordModal" type="button">修改密码</button></li>
-                    <li><button class="dropdown-item" data-bs-toggle="modal" data-bs-target="#nameModal" type="button">修改姓名</button></li>
-                    <li><a class="dropdown-item" href="{{ url_for('auth.logout') }}">退出登录</a></li>
-                </ul>
-            </div>
-        </div>
-    </div>
-</header>
 {% endblock %}
 
 {% block content %}

@@ -1,6 +1,4 @@
 .exam-overview-page {
-    --overview-sidebar: 212px;
-    --overview-header: 60px;
     --overview-green: #268052;
     --overview-blue: #3576ce;
     --overview-amber: #d8a331;
@@ -8,39 +6,6 @@
     background: #f0f4f9;
 }
 
-.overview-topbar {
-    min-height: var(--overview-header);
-    display: flex;
-    background: #fff;
-    border-bottom: 1px solid var(--exam-line);
-}
-.overview-brand, .overview-topbar-main, .overview-account, .overview-account-button {
-    display: flex;
-    align-items: center;
-    gap: .65rem;
-}
-.overview-brand {
-    flex: 0 0 var(--overview-sidebar);
-    padding: .55rem .85rem;
-    background: #142e4d;
-    color: #fff;
-    text-decoration: none;
-}
-.overview-brand:hover { color: #fff; }
-.overview-brand i { font-size: 1.5rem; }
-.overview-brand strong, .overview-brand small { display: block; line-height: 1.25; }
-.overview-brand strong { font-size: .98rem; }
-.overview-brand small { font-size: .69rem; color: #bfd0e5; }
-.overview-topbar-main { flex: 1; min-width: 0; padding: .35rem 1.2rem; justify-content: space-between; }
-.overview-topbar-title { font-weight: 750; font-size: 1.12rem; }
-.overview-account-button { background: #fff; color: var(--exam-ink); border: 0; border-radius: 5px; padding: .3rem .4rem; font-weight: 650; }
-.overview-account-button img { border-radius: 50%; object-fit: cover; }
-.overview-account-button span { max-width: 9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.overview-attention-link { position: relative; padding: .3rem .55rem; color: var(--exam-ink); font-size: 1.15rem; }
-.overview-attention-link span { position: absolute; right: 0; top: 0; background: #a72637; color: #fff; border-radius: 8px; font-size: .62rem; padding: 1px 4px; }
-.exam-overview-page .admin-sidebar-heading { display: none; }
-.exam-overview-page .admin-sidebar-home { margin-bottom: .28rem; }
-.exam-overview-page .admin-workspace { min-height: calc(100vh - var(--overview-header)); }
 
 .overview { display: grid; gap: 1rem; }
 .overview-welcome { padding: .55rem .3rem .2rem; }
@@ -98,11 +63,5 @@
 @media (max-width: 760px) { .overview-secondary-grid { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 540px) {
     .overview-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .overview-brand { flex-basis: auto; }
-    .overview-brand i, .overview-brand small, .overview-topbar-title { display: none; }
-    .overview-topbar-main { justify-content: flex-end; padding-inline: .45rem; }
-    .overview-account { gap: .2rem; }
-    .overview-account-button { gap: .3rem; }
-    .overview-account-button span { max-width: 4.5rem; }
     .overview-panel { padding: .75rem; }
 }

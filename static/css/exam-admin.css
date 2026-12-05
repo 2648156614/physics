@@ -1,4 +1,6 @@
 .exam-admin-page {
+    --admin-shell-sidebar: 212px;
+    --admin-shell-header: 60px;
     --exam-ink: #172a45;
     --exam-muted: #53667e;
     --exam-line: #dce5ef;
@@ -70,6 +72,20 @@
 .exam-editor-actions { justify-content: flex-end; }
 .exam-editor code { overflow-wrap: anywhere; }
 
+.exam-paper-menu { max-height: min(18rem, 55vh); overflow: auto; min-width: min(15rem, 80vw); max-width: min(26rem, 85vw); }
+.exam-bank-list { height: 6.5rem; overflow: auto; border: 1px solid var(--exam-line); border-radius: 6px; padding: .35rem; }
+.exam-bank-list > p { padding: .45rem; }
+.exam-bank-button { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .25rem .8rem; width: 100%; padding: .35rem .5rem; background: #fff; color: var(--exam-ink); border: 0; border-radius: 4px; text-align: left; }
+.exam-bank-button:hover, .exam-bank-button:focus-visible { background: var(--exam-band); }
+.exam-bank-button small { color: var(--exam-muted); }
+.exam-plan-feedback { min-height: 1.5rem; color: var(--exam-muted); }
+.exam-seb-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: .5rem; }
+.exam-seb-row label { white-space: nowrap; }
+.exam-config-dialog { width: min(34rem, calc(100% - 2rem)); max-height: calc(100% - 2rem); overflow: auto; border: 1px solid var(--exam-line); border-radius: 9px; padding: 1rem; color: var(--exam-ink); }
+.exam-config-dialog::backdrop { background: #172a4560; }
+.exam-config-dialog h4 { font-size: 1.1rem; font-weight: 700; margin-bottom: .85rem; }
+.exam-config-dialog .exam-question-option[hidden] { display: none; }
+
 .exam-detail-heading { align-items: flex-start; }
 .exam-summary-grid { display: flex; flex-wrap: wrap; gap: .5rem .85rem; }
 .summary-item { display: flex; align-items: center; gap: .4rem; background: #fff; border: 1px solid var(--exam-line); padding: .35rem .55rem; border-radius: 5px; }
@@ -90,7 +106,7 @@
 .exam-batch-drawer .exam-batch-create > :is(.col-md-4, .col-md-8) { flex: 0 0 auto; width: 100%; }
 
 @media (min-width: 992px) {
-    .exam-admin-page .admin-workspace { grid-template-columns: 212px minmax(0, 1fr); }
+    .exam-admin-page .admin-workspace { grid-template-columns: var(--admin-shell-sidebar) minmax(0, 1fr); }
 }
 @media (max-width: 1150px) {
     .exam-admin-layout { grid-template-columns: minmax(0, 1fr); }
@@ -99,4 +115,45 @@
     .exam-panel-heading .exam-toolbar, .exam-panel-heading .exam-toolbar :is(input, select) { width: 100%; }
     .exam-student-panel { padding: .6rem; }
     .exam-editor { padding-inline: .65rem; }
+}
+
+.admin-shell-topbar {
+    min-height: var(--admin-shell-header);
+    display: flex;
+    background: #fff;
+    border-bottom: 1px solid var(--exam-line);
+}
+.admin-shell-brand, .admin-shell-topbar-main, .admin-shell-account, .admin-shell-account-button {
+    display: flex;
+    align-items: center;
+    gap: .65rem;
+}
+.admin-shell-brand {
+    flex: 0 0 var(--admin-shell-sidebar);
+    padding: .55rem .85rem;
+    background: #142e4d;
+    color: #fff;
+    text-decoration: none;
+}
+.admin-shell-brand:hover { color: #fff; }
+.admin-shell-brand i { font-size: 1.5rem; }
+.admin-shell-brand strong, .admin-shell-brand small { display: block; line-height: 1.25; }
+.admin-shell-brand strong { font-size: .98rem; }
+.admin-shell-brand small { font-size: .69rem; color: #bfd0e5; }
+.admin-shell-topbar-main { flex: 1; min-width: 0; padding: .35rem 1.2rem; justify-content: space-between; }
+.admin-shell-topbar-title { font-weight: 750; font-size: 1.12rem; }
+.admin-shell-account-button { background: #fff; color: var(--exam-ink); border: 0; border-radius: 5px; padding: .3rem .4rem; font-weight: 650; }
+.admin-shell-account-button img { border-radius: 50%; object-fit: cover; }
+.admin-shell-account-button span { max-width: 9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.admin-shell-attention-link { position: relative; padding: .3rem .55rem; color: var(--exam-ink); font-size: 1.15rem; }
+.admin-shell-attention-link span { position: absolute; right: 0; top: 0; background: #a72637; color: #fff; border-radius: 8px; font-size: .62rem; padding: 1px 4px; }
+.exam-admin-page .admin-sidebar-home { margin-bottom: .28rem; }
+.exam-admin-page .admin-workspace { min-height: calc(100vh - var(--admin-shell-header)); }
+@media (max-width: 540px) {
+    .admin-shell-brand { flex-basis: auto; }
+    .admin-shell-brand i, .admin-shell-brand small, .admin-shell-topbar-title { display: none; }
+    .admin-shell-topbar-main { justify-content: flex-end; padding-inline: .45rem; }
+    .admin-shell-account { gap: .2rem; }
+    .admin-shell-account-button { gap: .3rem; }
+    .admin-shell-account-button span { max-width: 4.5rem; }
 }
