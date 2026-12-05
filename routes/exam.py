@@ -1,10 +1,11 @@
 from services import choice_exam_service
 from services.choice_question_service import validate_selection
 from functools import wraps
+from datetime import timedelta
 from time import perf_counter
 import json
 
-from flask import Blueprint, make_response
+from flask import Blueprint, abort, make_response
 
 from services.seb_exam_service import SEB_CONFIG_KEY_HEADER, build_finish_summary, validate_exam_config_request
 from services.error_recovery_service import build_seb_quit_url
@@ -267,11 +268,120 @@ def create_exam_blueprint(deps):
         return redirect(url_for('auth.login'))
     
     
+    def render_exam_lobby(state, exam, access, entry_url=None, preview=False):
+        start = access.get('exam_start_time')
+        end = access.get('exam_end_time')
+        deadline = start if state == 'waiting' else end if state in ('open', 'in_progress') else None
+        server_time = access.get('server_time')
+        remaining = max(0, (deadline - server_time).total_seconds()) if deadline else None
+        response = make_response(render_template(
+            'exam_lobby.html', state=state, exam=exam, start=start, end=end,
+            duration=max(0, int((end - start).total_seconds() // 60)) if start and end else None,
+            remaining=remaining, entry_url=entry_url, preview=preview,
+            seb_required=is_seb_exam_required(exam) if not preview else False,
+        ))
+        response.headers['Cache-Control'] = 'no-store'
+        return response
+
+    def student_exam_lobby():
+        user_id = session['user_id']
+        exams = get_user_available_exams(user_id)
+        if not exams:
+            resolve_selected_exam_id(available_exams=exams)
+            return render_exam_lobby('empty', None, {})
+
+        requested_id = request.args.get('exam_id', type=int)
+        if not requested_id:
+            open_exams = [exam for exam in exams if exam.get('access_allowed')]
+            upcoming = [exam for exam in exams if exam.get('access_status') == 'not_started']
+            if open_exams:
+                current_id = session.get('selected_exam_id')
+                requested_id = next((exam['id'] for exam in open_exams if exam['id'] == current_id),
+                                    open_exams[0]['id'])
+            elif upcoming:
+                requested_id = min(upcoming, key=lambda exam: exam['start_time'])['id']
+            else:
+                requested_id = exams[0]['id']
+
+        exam_id = resolve_selected_exam_id(requested_id, available_exams=exams)
+        access = get_user_exam_access(user_id, exam_id, available_exams=exams)
+        exam = next(exam for exam in exams if int(exam['id']) == exam_id)
+        if access['status'] == 'not_started':
+            return render_exam_lobby('waiting', exam, access)
+
+        conn = get_db_connection()
+        if conn is None:
+            return render_exam_lobby('unavailable', exam, access), 503
+        cursor = conn.cursor(dictionary=True)
+        try:
+            cursor.execute('''
+                SELECT EXISTS (SELECT 1 FROM exam_user_questions
+                               WHERE exam_id = %s AND user_id = %s
+                                 AND (batch_id = %s OR batch_id IS NULL)) AS started,
+                       EXISTS (SELECT 1 FROM exam_choice_sessions
+                               WHERE exam_id = %s AND user_id = %s AND submitted = TRUE)
+                       OR EXISTS (SELECT 1 FROM exam_secure_sessions
+                                  WHERE exam_id = %s AND user_id = %s
+                                    AND (batch_id = %s OR batch_id IS NULL)
+                                    AND exit_confirmed_at IS NOT NULL) AS submitted
+            ''', (exam_id, user_id, access.get('batch_id'), exam_id, user_id,
+                  exam_id, user_id, access.get('batch_id')))
+            progress = cursor.fetchone()
+        finally:
+            cursor.close()
+            conn.close()
+
+        if progress['submitted']:
+            return render_exam_lobby('submitted', exam, access)
+        if not access['allowed']:
+            state = 'ended' if access['status'] == 'ended' else 'unavailable'
+            return render_exam_lobby(state, exam, access)
+
+        if is_seb_exam_required(exam):
+            entry_url = url_for('exam.seb_continue', exam_id=exam_id)
+        else:
+            number = 1
+            if progress['started']:
+                paper_id = access['paper_id']
+                questions = get_user_exam_problem_display_info(user_id, exam_id, paper_id, persist=False)
+                ordered = sorted(questions.values(), key=lambda item: item['display_number'])
+                completed = get_completion_status_map(user_id, paper_id, list(questions), exam_id)
+                if ordered:
+                    number = next((item['display_number'] for item in ordered
+                                   if not completed.get(item['actual_id'])), ordered[-1]['display_number'])
+            entry_url = url_for('problem_ajax', problem_id=number, exam_id=exam_id)
+        return render_exam_lobby('in_progress' if progress['started'] else 'open', exam, access, entry_url)
+
+    @bp.route('/admin/previews/exam-lobby')
+    @login_required
+    def exam_lobby_preview():
+        if session.get('username') != 'admin':
+            abort(404)
+        state = request.args.get('state', 'waiting')
+        if state not in ('waiting', 'open', 'in_progress', 'submitted', 'ended', 'empty'):
+            abort(404)
+        if state == 'empty':
+            return render_exam_lobby(state, None, {}, preview=True)
+        now = datetime.now().replace(microsecond=0)
+        end_minutes = {'waiting': 98, 'open': 90, 'in_progress': 42, 'submitted': 30, 'ended': -15}
+        end = now + timedelta(minutes=end_minutes[state])
+        start = end - timedelta(minutes=90)
+        entry_url = url_for('exam.exam_lobby_preview', state='in_progress') if state == 'open' else None
+        return render_exam_lobby(state, {'name': '大学物理期末考试', 'exam_type': 'normal'}, {
+            'exam_start_time': start, 'exam_end_time': end, 'server_time': now,
+        }, entry_url=entry_url, preview=True)
+
     @bp.route('/dashboard')
     @login_required
     def dashboard():
+        if session.get('username') != 'admin':
+            try:
+                return student_exam_lobby()
+            except mysql.connector.Error:
+                logger.exception('读取学生考试大厅失败')
+                return render_exam_lobby('unavailable', None, {}), 503
         try:
-            available_exams = [] if session.get('username') == 'admin' else get_user_available_exams(session['user_id'])
+            available_exams = []
             selected_exam_id = resolve_selected_exam_id(
                 request.args.get('exam_id', type=int),
                 available_exams=available_exams,
@@ -289,8 +399,6 @@ def create_exam_blueprint(deps):
     
             if not has_available_papers:
                 flash('教师没有布置题目。', 'info')
-            elif session.get('username') != 'admin' and not selected_paper_id:
-                flash('当前暂无可用题库，请联系管理员开启试卷。', 'warning')
     
             display_mapping = (
                 get_user_exam_problem_display_info(
@@ -321,7 +429,7 @@ def create_exam_blueprint(deps):
             return render_template(
                 'dashboard.html',
                 display_name=session.get('display_name', session.get('username')),
-                is_admin=session.get('username') == 'admin',
+                is_admin=True,
                 current_problem=current_display_number,
                 completed_count=completed_count,
                 completed_all=completed_all,

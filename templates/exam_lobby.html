@@ -1,0 +1,126 @@
+{% extends 'base.html' %}
+{% block title %}考试大厅{% endblock %}
+{% block body_class %}exam-lobby-page{% endblock %}
+{% block extra_head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/exam-lobby.css') }}">
+{% endblock %}
+
+{% block navbar %}
+<header class="lobby-header">
+    <div class="lobby-header-inner">
+        <a class="lobby-brand" href="{{ url_for('exam.exam_lobby_preview') if preview else url_for('dashboard') }}">
+            <span class="lobby-logo" aria-hidden="true"><i class="bi bi-lightning-charge-fill"></i></span>
+            <span><strong>大学物理在线考试系统</strong><small>University Physics Examination</small></span>
+        </a>
+        <div class="dropdown lobby-account">
+            <button type="button" class="lobby-account-button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="个人设置">
+                <img src="{{ url_for('static', filename='avatars/' ~ avatar_filename) }}" alt="" width="36" height="36">
+                <span><strong>{{ '林同学' if preview else (display_name or session.username) }}</strong><small>{{ '20260001' if preview else session.username }}</small></span>
+                <i class="bi bi-chevron-down" aria-hidden="true"></i>
+            </button>
+            <ul class="dropdown-menu dropdown-menu-end" aria-label="个人设置">
+                {% if preview %}
+                {% for action in ('更换头像', '修改密码', '退出登录') %}
+                <li><button type="button" class="dropdown-item" data-preview-action="{{ action }}">{{ action }}</button></li>
+                {% endfor %}
+                {% else %}
+                <li><button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#avatarModal">更换头像</button></li>
+                <li><button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#passwordModal">修改密码</button></li>
+                <li><a class="dropdown-item" href="{{ url_for('auth.logout') }}">退出登录</a></li>
+                {% endif %}
+            </ul>
+        </div>
+    </div>
+</header>
+{% endblock %}
+
+{% block content %}
+{% set labels = {'waiting': '尚未开考', 'open': '考试进行中', 'in_progress': '答题进行中', 'submitted': '已提交', 'ended': '考试已结束', 'empty': '无考试安排', 'unavailable': '暂不可进入'} %}
+{% set notes = {'waiting': '请留在本页，考试开始后可进入。', 'open': '请在考试结束前完成答题。', 'in_progress': '返回答题页，继续本场考试。', 'submitted': '本场考试已提交成功。', 'ended': '本场考试的答题入口已关闭。', 'unavailable': '请稍后刷新页面，或联系监考老师。'} %}
+<main class="lobby-main" aria-labelledby="lobby-title">
+    <div class="lobby-heading">
+        <h1 id="lobby-title">考试大厅</h1>
+        {% if preview %}
+        <form class="lobby-preview" method="get" action="{{ url_for('exam.exam_lobby_preview') }}">
+            <label for="preview-state">状态预览</label>
+            <select id="preview-state" name="state">
+                {% for value in ('waiting', 'open', 'in_progress', 'submitted', 'ended', 'empty') %}
+                <option value="{{ value }}" {% if value == state %}selected{% endif %}>{{ labels[value] }}</option>
+                {% endfor %}
+            </select>
+            <noscript><button>切换</button></noscript>
+        </form>
+        {% endif %}
+    </div>
+    {% if exam %}
+    <section class="lobby-card" aria-labelledby="exam-name" data-lobby-state="{{ state }}">
+        <div class="lobby-card-header">
+            <div>
+                <p class="lobby-type">{{ '补考' if exam.exam_type == 'retake' else '正式考试' }}</p>
+                <h2 id="exam-name">{{ exam.name }}</h2>
+            </div>
+            <span class="lobby-status lobby-status--{{ state }}">{{ labels[state] }}</span>
+        </div>
+        <dl class="lobby-facts">
+            <div><dt>考试日期</dt><dd>{{ (start or end).strftime('%Y-%m-%d') if start or end else '以通知为准' }}</dd></div>
+            <div><dt>开始时间</dt><dd>{{ start.strftime('%H:%M') if start else '以通知为准' }}</dd></div>
+            <div><dt>结束时间</dt><dd>{{ (end.strftime('%m-%d %H:%M') if start and end.date() != start.date() else end.strftime('%H:%M')) if end else '以通知为准' }}</dd></div>
+            <div><dt>考试时长</dt><dd>{{ ('%d 分钟'|format(duration)) if duration is not none else '以通知为准' }}</dd></div>
+        </dl>
+        <div class="lobby-card-body">
+            {% if remaining is not none %}
+            {% set seconds = remaining|round(0, 'ceil')|int %}
+            <div class="lobby-clock" role="timer" aria-labelledby="clock-label" data-remaining="{{ remaining }}"
+                 data-next="{{ url_for('exam.exam_lobby_preview', state='open' if state == 'waiting' else 'ended') if preview else url_for('dashboard', exam_id=exam.id) }}">
+                <p id="clock-label">{{ '距离开考' if state == 'waiting' else '剩余考试时间' }}</p>
+                <div class="lobby-clock-units">
+                    <span><strong data-hours>{{ '%02d'|format(seconds // 3600) }}</strong><small>小时</small></span>
+                    <span><strong data-minutes>{{ '%02d'|format(seconds // 60 % 60) }}</strong><small>分钟</small></span>
+                    <span><strong data-seconds>{{ '%02d'|format(seconds % 60) }}</strong><small>秒</small></span>
+                </div>
+            </div>
+            {% endif %}
+            {% if entry_url %}
+            <a class="lobby-button" data-exam-entry href="{{ entry_url }}">{{ '继续答题' if state == 'in_progress' else '开始考试' }} <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
+            {% elif preview and state == 'in_progress' %}
+            <button class="lobby-button" type="button" data-preview-resume>继续答题 <i class="bi bi-arrow-right" aria-hidden="true"></i></button>
+            {% elif state in ('waiting', 'ended') %}
+            <button class="lobby-button" type="button" disabled>{{ '开始考试' if state == 'waiting' else '考试已结束' }}</button>
+            {% endif %}
+            {% if state == 'submitted' %}<i class="bi bi-check-circle lobby-result-icon" aria-hidden="true"></i>{% endif %}
+            <p class="lobby-note" role="status" data-lobby-note>{{ notes[state] }}</p>
+        </div>
+        <details class="lobby-instructions">
+            <summary><span><i class="bi bi-journal-text" aria-hidden="true"></i> 考试须知</span><i class="bi bi-chevron-down" aria-hidden="true"></i></summary>
+            <ul>
+                <li>请使用本人账号参加考试，并遵守监考要求。</li>
+                <li>请留意剩余时间，在考试结束前完成答题。</li>
+                {% if seb_required %}<li>本场考试须使用监考老师发放的 Safe Exam Browser（SEB）配置进入。</li>{% endif %}
+            </ul>
+        </details>
+    </section>
+    {% else %}
+    <section class="lobby-card lobby-empty" aria-labelledby="empty-title">
+        <i class="bi bi-calendar3" aria-hidden="true"></i>
+        <h2 id="empty-title">{{ '暂时无法获取考试安排' if state == 'unavailable' else '当前没有考试安排' }}</h2>
+        {% if state == 'unavailable' %}<p class="lobby-note">{{ notes[state] }}</p>{% endif %}
+    </section>
+    {% endif %}
+</main>
+{% if preview %}
+<dialog class="lobby-demo-dialog" id="lobby-demo-dialog" aria-labelledby="demo-title">
+    <h2 id="demo-title"></h2>
+    <p id="demo-note"></p>
+    <a class="lobby-button" hidden id="demo-submit" href="{{ url_for('exam.exam_lobby_preview', state='submitted') }}">演示提交</a>
+    <form method="dialog"><button type="submit" class="lobby-button lobby-button--secondary">返回预览</button></form>
+</dialog>
+{% endif %}
+{% endblock %}
+
+{% block footer %}
+<footer class="lobby-footer"><span><i class="bi bi-shield-check" aria-hidden="true"></i> 诚信考试，独立作答</span><span>大学物理在线考试系统</span></footer>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/exam-lobby.js') }}" defer></script>
+{% endblock %}

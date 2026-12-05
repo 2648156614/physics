@@ -12,6 +12,7 @@
     <link href="{{ url_for('static', filename='vendor/bootstrap-5.1.3/css/bootstrap.min.css') }}" rel="stylesheet">
     <link rel="stylesheet" href="{{ url_for('static', filename='vendor/bootstrap-icons-1.11.0/bootstrap-icons.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    {% block extra_head %}{% endblock %}
 
     <!-- 移动端适配CSS -->
     <style>
@@ -286,9 +287,9 @@
     <script id="MathJax-script" defer src="{{ url_for('static', filename='vendor/mathjax-3.2.2/es5/tex-mml-chtml.js') }}" onerror="window.physicsMath.fail(new Error('公式引擎文件加载失败'))"></script>
 </head>
 <!-- 关键：添加移动端检测类 -->
-<body class="{% if is_mobile %}mobile-device{% else %}desktop-device{% endif %} {% if is_touch %}touch-device{% endif %}">
+<body class="{% if is_mobile %}mobile-device{% else %}desktop-device{% endif %} {% if is_touch %}touch-device{% endif %} {% block body_class %}{% endblock %}">
 
-    {% set show_admin_sidebar = is_admin and request.path.startswith('/admin') %}
+    {% set show_admin_sidebar = is_admin and request.path.startswith('/admin') and request.endpoint != 'exam.exam_lobby_preview' %}
     {% macro render_admin_sidebar(prefix) %}
         {% set exam_student_detail = request.path.startswith('/admin/student/') and request.args.get('exam_id') %}
         {% set exam_active = request.path.startswith('/admin/exams') or exam_student_detail or (request.endpoint in ['admin_all_problems_stats', 'admin.admin_export_all_student_analytics'] and request.args.get('exam_id')) %}
@@ -339,6 +340,7 @@
         </nav>
     {% endmacro %}
 
+    {% block navbar %}
     <nav class="navbar navbar-expand-lg navbar-dark bg-primary">
         <div class="container">
             <a class="navbar-brand" href="/">
@@ -430,6 +432,7 @@
             </div>
         </div>
     </nav>
+    {% endblock %}
 
     {% if show_admin_sidebar %}
     <div class="admin-workspace">
@@ -553,6 +556,7 @@
     {% endif %}
 
     <!-- 页脚 -->
+    {% block footer %}
     <footer class="bg-dark text-white mt-5 py-3 py-md-4">
         <div class="container">
             <div class="row">
@@ -569,6 +573,7 @@
             </div>
         </div>
     </footer>
+    {% endblock %}
 
     <script src="{{ url_for('static', filename='vendor/bootstrap-5.1.3/js/bootstrap.bundle.min.js') }}"></script>
     <script src="{{ url_for('static', filename='js/main.js', v='20261116-input1') }}"></script>
