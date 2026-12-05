@@ -1,198 +1,155 @@
 {% extends "base.html" %}
 
-{% block title %}首页{% endblock %}
+{% block title %}后台首页{% endblock %}
+{% block body_class %}exam-admin-page exam-overview-page{% endblock %}
+{% block extra_head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/exam-admin.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/admin-overview.css') }}">
+{% endblock %}
+
+{% block navbar %}
+<header class="overview-topbar">
+    <a class="overview-brand" href="{{ url_for('admin_dashboard') }}">
+        <i class="bi bi-mortarboard" aria-hidden="true"></i>
+        <span><strong>大学物理考试系统</strong><small>Physics Examination System</small></span>
+    </a>
+    <div class="overview-topbar-main">
+        <span class="overview-topbar-title">系统首页</span>
+        <div class="overview-account">
+            {% if attention_items %}
+            <a class="overview-attention-link" href="#attention-heading" aria-label="{{ attention_items|length }} 项需要处理">
+                <i class="bi bi-bell" aria-hidden="true"></i><span aria-hidden="true">{{ attention_items|length }}</span>
+            </a>
+            {% endif %}
+            <div class="dropdown">
+                <button class="overview-account-button" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                    <img src="{{ url_for('static', filename='avatars/' ~ avatar_filename) }}" alt="" width="34" height="34">
+                    <span>{{ display_name or '管理员' }}</span><i class="bi bi-chevron-down" aria-hidden="true"></i>
+                </button>
+                <ul class="dropdown-menu dropdown-menu-end">
+                    <li><button class="dropdown-item" data-bs-toggle="modal" data-bs-target="#avatarModal" type="button">切换头像</button></li>
+                    <li><button class="dropdown-item" data-bs-toggle="modal" data-bs-target="#passwordModal" type="button">修改密码</button></li>
+                    <li><button class="dropdown-item" data-bs-toggle="modal" data-bs-target="#nameModal" type="button">修改姓名</button></li>
+                    <li><a class="dropdown-item" href="{{ url_for('auth.logout') }}">退出登录</a></li>
+                </ul>
+            </div>
+        </div>
+    </div>
+</header>
+{% endblock %}
 
 {% block content %}
-<style>
-    .admin-workbench {
-        --workbench-border: #dfe4ea;
-        --workbench-muted: #667085;
-        --workbench-surface: #f7f8fa;
-        color: #202938;
-    }
-    .workbench-header {
-        display: flex;
-        align-items: flex-start;
-        justify-content: space-between;
-        gap: 20px;
-        margin-bottom: 24px;
-    }
-    .workbench-title { margin: 0 0 5px; font-size: 1.65rem; font-weight: 700; }
-    .workbench-subtitle { margin: 0; color: var(--workbench-muted); font-size: .9rem; }
-    .workbench-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
-    .workbench-stats {
-        display: grid;
-        grid-template-columns: repeat(4, minmax(0, 1fr));
-        margin-bottom: 24px;
-        border: 1px solid var(--workbench-border);
-        border-radius: 8px;
-        background: #fff;
-    }
-    .workbench-stat { min-width: 0; padding: 17px 20px; }
-    .workbench-stat + .workbench-stat { border-left: 1px solid var(--workbench-border); }
-    .workbench-stat-label { color: var(--workbench-muted); font-size: .8rem; }
-    .workbench-stat-value { margin-top: 3px; font-size: 1.55rem; font-weight: 700; line-height: 1.2; }
-    .workbench-panel { margin-bottom: 24px; border-top: 1px solid var(--workbench-border); }
-    .workbench-panel-header {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 16px;
-        min-height: 58px;
-        padding: 12px 2px;
-        border-bottom: 1px solid var(--workbench-border);
-    }
-    .workbench-panel-title { margin: 0; font-size: 1.05rem; font-weight: 700; }
-    .workbench-panel-note { margin-top: 2px; color: var(--workbench-muted); font-size: .8rem; }
-    .attention-list { border-bottom: 1px solid var(--workbench-border); }
-    .attention-row {
-        display: grid;
-        grid-template-columns: 10px minmax(0, 1fr) auto;
-        gap: 13px;
-        align-items: center;
-        padding: 14px 4px;
-        border-bottom: 1px solid #edf0f3;
-    }
-    .attention-row:last-child { border-bottom: 0; }
-    .attention-marker { width: 8px; height: 8px; border-radius: 50%; background: #f79009; }
-    .attention-marker.danger { background: #d92d20; }
-    .attention-title { font-size: .92rem; font-weight: 650; }
-    .attention-detail { margin-top: 2px; color: var(--workbench-muted); font-size: .8rem; }
-    .all-clear {
-        display: flex;
-        align-items: center;
-        gap: 10px;
-        padding: 13px 2px;
-        border-bottom: 1px solid var(--workbench-border);
-        color: #067647;
-        font-size: .88rem;
-    }
-    .schedule-table-wrap { max-height: 360px; overflow: auto; scrollbar-gutter: stable; }
-    .schedule-table { width: 100%; min-width: 780px; margin: 0; border-collapse: collapse; }
-    .schedule-table th {
-        position: sticky;
-        top: 0;
-        z-index: 2;
-        padding: 10px 12px;
-        border-bottom: 1px solid var(--workbench-border);
-        background: var(--workbench-surface);
-        color: #475467;
-        font-size: .76rem;
-        font-weight: 700;
-        white-space: nowrap;
-    }
-    .schedule-table td { padding: 13px 12px; border-bottom: 1px solid #edf0f3; font-size: .87rem; vertical-align: middle; }
-    .schedule-table tbody tr:hover td { background: #fafcff; }
-    .exam-link { color: #175cd3; font-weight: 650; text-decoration: none; }
-    .exam-link:hover { text-decoration: underline; }
-    .cell-note { display: block; margin-top: 2px; color: #98a2b3; font-size: .75rem; }
-    .status-label { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
-    .status-dot { width: 7px; height: 7px; border-radius: 50%; background: #12b76a; }
-    .status-dot.upcoming { background: #2e90fa; }
-    .status-dot.ended { background: #98a2b3; }
-    .empty-schedule { padding: 42px 16px; border-bottom: 1px solid var(--workbench-border); color: var(--workbench-muted); text-align: center; }
-    @media (max-width: 991.98px) {
-        .workbench-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-        .workbench-stat:nth-child(3) { border-left: 0; border-top: 1px solid var(--workbench-border); }
-        .workbench-stat:nth-child(4) { border-top: 1px solid var(--workbench-border); }
-    }
-    @media (max-width: 767.98px) {
-        .workbench-header { align-items: stretch; flex-direction: column; }
-        .workbench-actions { justify-content: flex-start; }
-        .workbench-actions .btn { flex: 1 1 calc(50% - 8px); }
-        .attention-row { grid-template-columns: 10px minmax(0, 1fr); }
-        .attention-row .btn { grid-column: 2; justify-self: start; }
-    }
-</style>
+{% set overview_stats = [
+    ('active_exams', '进行中的考试', '场', 'calendar-check', 'blue'),
+    ('upcoming_exams', '未开始的考试', '场', 'calendar-event', 'purple'),
+    ('ended_exams', '已结束的考试', '场', 'check-circle', 'slate'),
+    ('total_students', '在册学生', '人', 'people', 'green'),
+    ('total_questions', '题库题目', '道', 'layers', 'blue')
+] %}
+{% set overview_actions = [
+    (url_for('admin.admin_exams', _anchor='exam-editor'), '创建考试', 'plus-square'),
+    (url_for('admin_manage_problems'), '管理题库', 'layers'),
+    (url_for('admin_user_management', action='import'), '导入学生', 'person-plus'),
+    (url_for('admin_all_problems_stats'), '答题统计', 'bar-chart'),
+    (url_for('admin_user_management'), '学生管理', 'people'),
+    (url_for('admin.admin_exams', _anchor='shared-seb-settings'), 'SEB 配置', 'shield-lock')
+] %}
 
-{% macro schedule_table(rows, status_name, empty_message) %}
-    {% if rows %}
-    <div class="schedule-table-wrap" tabindex="0">
-        <table class="schedule-table">
-            <thead><tr><th>考试与批次</th><th>题库</th><th>时间</th><th>学生进度</th><th>模式</th><th></th></tr></thead>
-            <tbody>
-                {% for batch in rows %}
-                <tr>
-                    <td><a class="exam-link" href="{{ url_for('admin.admin_exam_detail', exam_id=batch.exam_id, batch_id=batch.batch_id) }}">{{ batch.exam_name }}</a><span class="cell-note">{{ batch.batch_name }}</span></td>
-                    <td>{{ batch.paper_name }}<span class="cell-note">{{ batch.question_count or batch.available_question_count }} 题</span></td>
-                    <td><span>{{ batch.start_time.strftime('%m-%d %H:%M') }}</span><span class="cell-note">至 {{ batch.end_time.strftime('%m-%d %H:%M') }}</span></td>
-                    <td><strong>{{ batch.entered_count }}</strong> / {{ batch.student_count }} 已进入</td>
-                    <td>{% if batch.seb_required %}<i class="bi bi-shield-lock me-1"></i>SEB{% else %}普通{% endif %}</td>
-                    <td class="text-end"><span class="status-label"><span class="status-dot {{ batch.schedule_status }}"></span>{{ status_name }}</span></td>
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table>
+<div class="overview">
+    <div class="overview-welcome">
+        <h1>欢迎使用大学物理考试系统</h1>
+        <p>{{ dashboard_now.strftime('%Y年%m月%d日') }}</p>
     </div>
-    {% else %}
-    <div class="empty-schedule">{{ empty_message }}</div>
-    {% endif %}
-{% endmacro %}
 
-<div class="container-fluid admin-workbench px-lg-4">
-    <header class="workbench-header">
-        <div>
-            <h1 class="workbench-title">首页</h1>
-            <p class="workbench-subtitle">{{ dashboard_now.strftime('%Y-%m-%d %H:%M') }} · 优先查看正在进行的考试和需要处理的事项</p>
-        </div>
-        <div class="workbench-actions" aria-label="常用操作">
-            <a class="btn btn-primary" href="{{ url_for('admin.admin_exams') }}"><i class="bi bi-calendar-plus me-1"></i>创建考试</a>
-            <a class="btn btn-outline-primary" href="{{ url_for('admin_user_management', action='import') }}"><i class="bi bi-upload me-1"></i>导入学生</a>
-            <a class="btn btn-outline-secondary" href="{{ url_for('admin_manage_problems', action='create') }}"><i class="bi bi-journal-plus me-1"></i>新建题库</a>
-            <a class="btn btn-outline-secondary" href="{{ url_for('admin_add_problem') }}"><i class="bi bi-plus-lg me-1"></i>添加题目</a>
-        </div>
-    </header>
-
-    <section class="workbench-stats" aria-label="今日概览">
-        <div class="workbench-stat"><div class="workbench-stat-label">正在进行的考试</div><div class="workbench-stat-value">{{ dashboard_stats.active_exams }}</div></div>
-        <div class="workbench-stat"><div class="workbench-stat-label">今日安排学生</div><div class="workbench-stat-value">{{ dashboard_stats.today_students }}</div></div>
-        <div class="workbench-stat"><div class="workbench-stat-label">学生账户</div><div class="workbench-stat-value">{{ dashboard_stats.total_students }}</div></div>
-        <div class="workbench-stat"><div class="workbench-stat-label">已开启题库</div><div class="workbench-stat-value">{{ dashboard_stats.enabled_papers }}<span class="fs-6 fw-normal text-muted"> / {{ dashboard_stats.total_papers }}</span></div></div>
-    </section>
-
-    <section class="workbench-panel" aria-labelledby="attention-heading">
-        <div class="workbench-panel-header">
-            <div><h2 class="workbench-panel-title" id="attention-heading">需要处理</h2><div class="workbench-panel-note">这里只展示会影响考试准备或学生登录的事项</div></div>
-            {% if attention_items %}<span class="badge text-bg-warning">{{ attention_items|length }} 项</span>{% endif %}
-        </div>
-        {% if attention_items %}
-        <div class="attention-list">
-            {% for item in attention_items %}
-            <div class="attention-row">
-                <span class="attention-marker {{ 'danger' if item.level == 'danger' else '' }}" aria-hidden="true"></span>
-                <div><div class="attention-title">{{ item.title }}</div><div class="attention-detail">{{ item.detail }}</div></div>
-                <a class="btn btn-sm btn-outline-secondary" href="{{ item.url }}">{{ item.action }}</a>
+    <section class="overview-stats" aria-label="考试与资源概况">
+        {% for key, label, unit, icon, color in overview_stats %}
+        <article class="exam-admin-panel overview-stat">
+            <span class="overview-stat-icon overview-icon--{{ color }}" aria-hidden="true"><i class="bi bi-{{ icon }}"></i></span>
+            <div><div class="overview-stat-label">{{ label }}</div>
+                <div><strong>{{ '{:,}'.format(dashboard_stats[key]) if dashboard_loaded else '—' }}</strong> <span class="overview-stat-unit">{{ unit }}</span></div>
             </div>
-            {% endfor %}
-        </div>
-        {% else %}
-        <div class="all-clear"><i class="bi bi-check-circle"></i><span>当前没有需要立即处理的异常。</span></div>
-        {% endif %}
+        </article>
+        {% endfor %}
     </section>
 
-    <section class="workbench-panel" aria-labelledby="active-heading">
-        <div class="workbench-panel-header">
-            <div><h2 class="workbench-panel-title" id="active-heading">正在进行</h2><div class="workbench-panel-note">点击考试名称可进入批次和答题数据页面</div></div>
-            <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('admin.admin_exams') }}">全部考试</a>
-        </div>
-        {{ schedule_table(active_batches, '进行中', '当前没有正在进行的考试') }}
-    </section>
+    <div class="overview-main-grid">
+        <section class="exam-admin-panel overview-panel" aria-labelledby="schedule-heading">
+            <div class="overview-panel-heading">
+                <h2 id="schedule-heading"><i class="bi bi-calendar3" aria-hidden="true"></i>近期考试安排</h2>
+                <a href="{{ url_for('admin.admin_exams') }}">查看全部 <i class="bi bi-chevron-right" aria-hidden="true"></i></a>
+            </div>
+            {% if schedule_batches %}
+            <div class="table-responsive overview-schedule" tabindex="0" aria-label="近期考试安排表格">
+                <table class="table align-middle mb-0 exam-admin-table">
+                    <thead><tr><th>考试名称</th><th>考试时间</th><th>班级与批次</th><th>每人题数</th><th>状态</th></tr></thead>
+                    <tbody>
+                    {% for batch in schedule_batches %}
+                        <tr>
+                            <td><a class="overview-exam-link" href="{{ url_for('admin.admin_exam_detail', exam_id=batch.exam_id, batch_id=batch.batch_id) }}">{{ batch.exam_name }}</a>{% if batch.seb_required %}<small class="d-block text-muted">SEB</small>{% endif %}</td>
+                            <td class="text-nowrap">{{ batch.start_time.strftime('%m-%d %H:%M') }}–{{ batch.end_time.strftime('%H:%M' if batch.start_time.date() == batch.end_time.date() else '%m-%d %H:%M') }}</td>
+                            <td>{{ batch.batch_name }}{% if batch.classes %}<small class="d-block text-muted">{{ batch.classes }}</small>{% endif %}<small class="d-block text-muted">{{ batch.entered_count }} / {{ batch.student_count }} 人进入</small></td>
+                            <td class="text-nowrap">{{ batch.question_count or batch.available_question_count }} 题</td>
+                            <td>{% if batch.schedule_status == 'active' %}<span class="exam-status exam-status--open">进行中</span>{% elif batch.schedule_status == 'upcoming' %}<span class="exam-status exam-status--upcoming">未开始</span>{% else %}<span class="exam-status">已结束</span>{% endif %}</td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+                <p class="overview-empty">{{ '近期没有考试安排。' if dashboard_loaded else '暂时无法加载考试安排。' }}</p>
+            {% endif %}
+        </section>
 
-    <section class="workbench-panel" aria-labelledby="upcoming-heading">
-        <div class="workbench-panel-header">
-            <div><h2 class="workbench-panel-title" id="upcoming-heading">未来七天</h2><div class="workbench-panel-note">按开考时间排列的考试批次</div></div>
-        </div>
-        {{ schedule_table(upcoming_batches, '未开始', '未来七天没有已安排的考试') }}
-    </section>
+        <section class="exam-admin-panel overview-panel" aria-labelledby="quick-heading">
+            <div class="overview-panel-heading"><h2 id="quick-heading"><i class="bi bi-lightning-charge" aria-hidden="true"></i>快捷操作</h2></div>
+            <div class="overview-actions">
+                {% for url, label, icon in overview_actions %}<a href="{{ url }}"><i class="bi bi-{{ icon }}" aria-hidden="true"></i><span>{{ label }}</span></a>{% endfor %}
+            </div>
+        </section>
+    </div>
 
-    {% if recent_batches %}
-    <section class="workbench-panel" aria-labelledby="recent-heading">
-        <div class="workbench-panel-header">
-            <div><h2 class="workbench-panel-title" id="recent-heading">最近结束</h2><div class="workbench-panel-note">过去24小时内结束的批次</div></div>
-        </div>
-        {{ schedule_table(recent_batches, '已结束', '暂无最近结束的考试') }}
-    </section>
-    {% endif %}
+    <div class="overview-secondary-grid">
+        <section class="exam-admin-panel overview-panel" aria-labelledby="distribution-heading">
+            <div class="overview-panel-heading"><h2 id="distribution-heading"><i class="bi bi-pie-chart" aria-hidden="true"></i>考试状态分布</h2></div>
+            {% set total = dashboard_stats.active_exams + dashboard_stats.upcoming_exams + dashboard_stats.unscheduled_exams + dashboard_stats.ended_exams %}
+            {% if dashboard_loaded and total %}
+                {% set active_stop = (dashboard_stats.active_exams / total * 100)|round(3) %}
+                {% set upcoming_stop = ((dashboard_stats.active_exams + dashboard_stats.upcoming_exams) / total * 100)|round(3) %}
+                {% set unscheduled_stop = ((total - dashboard_stats.ended_exams) / total * 100)|round(3) %}
+                <div class="overview-distribution">
+                    <div class="overview-donut" style="--active-stop: {{ active_stop }}%; --upcoming-stop: {{ upcoming_stop }}%; --unscheduled-stop: {{ unscheduled_stop }}%">
+                        <span><strong>{{ total }}</strong> 场考试</span>
+                    </div>
+                    <dl class="overview-legend">
+                        {% for key, label, tone in [('active_exams', '进行中', 'active'), ('upcoming_exams', '未开始', 'upcoming'), ('unscheduled_exams', '待安排', 'unscheduled'), ('ended_exams', '已结束', 'ended')] %}
+                        <div><dt><i class="overview-dot overview-dot--{{ tone }}" aria-hidden="true"></i>{{ label }}</dt><dd>{{ dashboard_stats[key] }} 场</dd></div>
+                        {% endfor %}
+                    </dl>
+                </div>
+            {% else %}
+                <p class="overview-empty">{{ '暂无考试数据。' if dashboard_loaded else '暂时无法加载考试状态。' }}</p>
+            {% endif %}
+        </section>
 
+        <section class="exam-admin-panel overview-panel" aria-labelledby="created-heading">
+            <div class="overview-panel-heading"><h2 id="created-heading"><i class="bi bi-clock-history" aria-hidden="true"></i>最近创建的考试</h2></div>
+            {% if recent_created %}
+            <ul class="overview-activity">{% for exam in recent_created %}
+                <li><a href="{{ url_for('admin.admin_exam_detail', exam_id=exam.id) }}">{{ exam.name }}</a><time datetime="{{ exam.created_at.isoformat() }}">{{ exam.created_at.strftime('%m-%d %H:%M') }}</time></li>
+            {% endfor %}</ul>
+            {% else %}<p class="overview-empty">{{ '暂无创建记录。' if dashboard_loaded else '暂时无法加载创建记录。' }}</p>{% endif %}
+        </section>
+
+        <section class="exam-admin-panel overview-panel" aria-labelledby="attention-heading">
+            <div class="overview-panel-heading"><h2 id="attention-heading"><i class="bi bi-megaphone" aria-hidden="true"></i>需要处理</h2></div>
+            {% if attention_items %}
+            <ul class="overview-attention">{% for item in attention_items %}
+                <li><i class="overview-dot {{ 'overview-dot--danger' if item.level == 'danger' else 'overview-dot--unscheduled' }}" aria-hidden="true"></i>
+                    <div><strong>{{ item.title }}</strong><small class="d-block text-muted">{{ item.detail }}</small><a href="{{ item.url }}">{{ item.action }}</a></div>
+                </li>
+            {% endfor %}</ul>
+            {% else %}<p class="overview-empty"><i class="bi bi-check-circle" aria-hidden="true"></i> 当前没有需要处理的事项。</p>{% endif %}
+        </section>
+    </div>
 </div>
 {% endblock %}

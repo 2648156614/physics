@@ -22,12 +22,31 @@ from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
 from services.exam_batch_service import (
+    EXAM_TYPES,
     EXAM_STUDENT_STATUS_LABELS,
     classify_exam_student_status,
     schedule_restricts_access,
 )
 from services.exam_paper_service import ensure_exam_paper_enabled
 from services.seb_exam_service import normalize_config_key, parse_checkbox, rotate_config_keys, previous_config_keys
+
+
+EXAM_SCHEDULE_LABELS = {'unscheduled': '待安排', 'upcoming': '未开始', 'open': '进行中',
+                        'ended': '已结束', 'archived': '已归档'}
+
+
+def exam_schedule_status(exam, batches, now):
+    if exam['status'] == 'archived':
+        return 'archived'
+    active = [batch for batch in batches if batch['status'] == 'active']
+    if not active:
+        return 'unscheduled'
+    if any((not batch['start_time'] or batch['start_time'] <= now)
+           and (not batch['end_time'] or now < batch['end_time']) for batch in active):
+        return 'open'
+    if any(batch['start_time'] and now < batch['start_time'] for batch in active):
+        return 'upcoming'
+    return 'ended'
 
 
 def create_admin_blueprint(deps):
@@ -99,14 +118,19 @@ def create_admin_blueprint(deps):
             'enabled_papers': 0,
             'total_papers': 0,
             'locked_students': 0,
-            'today_students': 0,
+            'total_questions': 0,
             'active_exams': 0,
+            'upcoming_exams': 0,
+            'ended_exams': 0,
+            'unscheduled_exams': 0,
         }
         active_batches = []
         upcoming_batches = []
         recent_batches = []
         attention_items = []
         schedule_rows = []
+        recent_created = []
+        dashboard_loaded = False
 
         conn = get_db_connection()
         if conn:
@@ -124,25 +148,24 @@ def create_admin_blueprint(deps):
                               AND login_locked_until IS NOT NULL
                               AND login_locked_until > NOW()
                         ) AS locked_students,
-                        (
-                            SELECT COUNT(DISTINCT s.user_id)
-                            FROM exam_batch_students s
-                            JOIN exam_batches b ON b.id = s.batch_id
-                            JOIN exams e ON e.id = b.exam_id
-                            WHERE e.status = 'published'
-                              AND b.status = 'active'
-                              AND b.start_time < DATE_ADD(CURDATE(), INTERVAL 1 DAY)
-                              AND b.end_time >= CURDATE()
-                        ) AS today_students,
-                        (
-                            SELECT COUNT(DISTINCT e.id)
-                            FROM exams e
-                            JOIN exam_batches b ON b.exam_id = e.id
-                            WHERE e.status = 'published'
-                              AND b.status = 'active'
-                              AND b.start_time <= NOW()
-                              AND b.end_time > NOW()
-                        ) AS active_exams
+                        (SELECT COUNT(*) FROM problem_templates
+                         WHERE COALESCE(status, 'active') = 'active') AS total_questions,
+                        COUNT(CASE WHEN phases.phase = 'active' THEN 1 END) AS active_exams,
+                        COUNT(CASE WHEN phases.phase = 'upcoming' THEN 1 END) AS upcoming_exams,
+                        COUNT(CASE WHEN phases.phase = 'ended' THEN 1 END) AS ended_exams,
+                        COUNT(CASE WHEN phases.phase = 'unscheduled' THEN 1 END) AS unscheduled_exams
+                    FROM (
+                        SELECT e.id, CASE
+                            WHEN COUNT(b.id) = 0 THEN 'unscheduled'
+                            WHEN MAX((b.start_time IS NULL OR b.start_time <= NOW())
+                                 AND (b.end_time IS NULL OR b.end_time > NOW())) = 1 THEN 'active'
+                            WHEN MAX(b.start_time > NOW()) = 1 THEN 'upcoming'
+                            ELSE 'ended' END AS phase
+                        FROM exams e
+                        LEFT JOIN exam_batches b ON b.exam_id = e.id AND b.status = 'active'
+                        WHERE e.status = 'published'
+                        GROUP BY e.id
+                    ) phases
                     """
                 )
                 summary = cursor.fetchone() or {}
@@ -156,10 +179,12 @@ def create_admin_blueprint(deps):
                         b.start_time, b.end_time,
                         e.name AS exam_name, e.question_count, e.seb_required, e.question_plan,
                         ep.name AS paper_name, ep.is_enabled AS paper_enabled,
+                        (SELECT GROUP_CONCAT(DISTINCT a.assign_value ORDER BY a.assign_value SEPARATOR '、')
+                         FROM exam_batch_assignments a WHERE a.batch_id = b.id AND a.assign_type = 'class') AS classes,
                         (
                             SELECT COUNT(*)
                             FROM exam_batch_students s
-                            WHERE s.batch_id = b.id
+                            WHERE s.batch_id = b.id AND s.is_active = TRUE
                         ) AS student_count,
                         (
                             SELECT COUNT(DISTINCT q.user_id)
@@ -184,11 +209,21 @@ def create_admin_blueprint(deps):
                       AND b.end_time IS NOT NULL
                       AND b.end_time >= DATE_SUB(NOW(), INTERVAL 1 DAY)
                       AND b.start_time <= DATE_ADD(NOW(), INTERVAL 7 DAY)
-                    ORDER BY b.start_time, b.id
+                    ORDER BY CASE
+                        WHEN b.start_time <= NOW() AND b.end_time > NOW() THEN 0
+                        WHEN b.start_time > NOW() THEN 1 ELSE 2 END,
+                        b.start_time, b.id
                     LIMIT 24
                     """
                 )
                 schedule_rows = cursor.fetchall()
+                cursor.execute("""
+                    SELECT id, name, created_at
+                    FROM exams WHERE created_at IS NOT NULL AND status = 'published'
+                    ORDER BY created_at DESC, id DESC LIMIT 5
+                """)
+                recent_created = cursor.fetchall()
+                dashboard_loaded = True
             except mysql.connector.Error as err:
                 print(f'加载管理员工作台失败: {err}')
                 attention_items.append({
@@ -218,7 +253,7 @@ def create_admin_blueprint(deps):
                     batch['schedule_status'] = 'ended'
                     recent_batches.append(batch)
 
-            if dashboard_stats['total_papers'] == 0:
+            if dashboard_loaded and dashboard_stats['total_papers'] == 0:
                 attention_items.append({
                     'level': 'danger',
                     'title': '尚未创建题库',
@@ -226,11 +261,11 @@ def create_admin_blueprint(deps):
                     'url': url_for('admin_manage_problems'),
                     'action': '前往题库管理',
                 })
-            elif dashboard_stats['enabled_papers'] == 0:
+            elif dashboard_loaded and dashboard_stats['enabled_papers'] == 0:
                 attention_items.append({
                     'level': 'warning',
                     'title': '当前没有开启的题库',
-                    'detail': '学生暂时无法切换题库进行练习。',
+                    'detail': '使用已关闭题库的考试暂时无法进入。',
                     'url': url_for('admin_manage_problems'),
                     'action': '检查题库',
                 })
@@ -288,10 +323,10 @@ def create_admin_blueprint(deps):
             'admin_dashboard.html',
             dashboard_now=now,
             dashboard_stats=dashboard_stats,
+            dashboard_loaded=dashboard_loaded,
             attention_items=attention_items,
-            active_batches=active_batches,
-            upcoming_batches=upcoming_batches,
-            recent_batches=recent_batches,
+            schedule_batches=[*active_batches, *upcoming_batches, *reversed(recent_batches)][:6],
+            recent_created=recent_created,
         )
 
 
@@ -713,7 +748,6 @@ def create_admin_blueprint(deps):
             flash('权限不足', 'danger')
             return redirect(url_for('dashboard'))
 
-        class_options, major_options, course_options = _get_exam_setup_options()
         edit_exam_id = request.args.get('edit_exam_id', type=int)
         editing_exam = get_exam_by_id(edit_exam_id) if edit_exam_id else None
         if editing_exam and editing_exam.get('status') == 'archived':
@@ -725,57 +759,17 @@ def create_admin_blueprint(deps):
                 if editing_exam.get('question_count') is not None
                 else get_exam_question_pool_count(edit_exam_id, editing_exam['paper_id'])
             )
-        editing_assignments = []
-        editing_assign_type = ''
-        editing_assign_value = ''
-        editing_assign_values = []
-        if edit_exam_id:
-            conn = get_db_connection()
-            cursor = conn.cursor(dictionary=True)
-            try:
-                cursor.execute(
-                    """
-                    SELECT a.assign_type, a.assign_value,
-                           b.id AS batch_id, b.name AS batch_name,
-                           b.start_time, b.end_time
-                    FROM exam_batches b
-                    JOIN exam_batch_assignments a ON a.batch_id = b.id
-                    WHERE b.exam_id = %s AND b.is_default = TRUE
-                    ORDER BY a.id
-                    """,
-                    (edit_exam_id,)
-                )
-                editing_assignments = cursor.fetchall()
-                if editing_assignments:
-                    editing_exam['start_time'] = editing_assignments[0]['start_time']
-                    editing_exam['end_time'] = editing_assignments[0]['end_time']
-                    editing_exam['batch_id'] = editing_assignments[0]['batch_id']
-                    editing_exam['batch_name'] = editing_assignments[0]['batch_name']
-                    editing_assign_type = editing_assignments[0]['assign_type']
-                    editing_assign_value = editing_assignments[0]['assign_value']
-                    editing_assign_values = [
-                        item['assign_value']
-                        for item in editing_assignments
-                        if item['assign_type'] == editing_assign_type
-                    ]
-            finally:
-                cursor.close()
-                conn.close()
+        exams = get_all_exams(include_batches=True)
+        now = datetime.now()
+        for exam in exams:
+            exam['schedule_status'] = exam_schedule_status(exam, exam['batches'], now)
         return render_template(
             'admin_exams.html',
-            exams=get_all_exams(),
+            exams=exams,
+            exam_types=EXAM_TYPES,
+            schedule_labels=EXAM_SCHEDULE_LABELS,
             exam_papers=get_exam_papers(include_disabled=True),
-            class_options=class_options,
-            major_options=major_options,
-            course_options=course_options,
-            retake_candidates=[],
             editing_exam=editing_exam,
-            editing_assignments=editing_assignments,
-            editing_assign_type=editing_assign_type,
-            editing_assign_value=editing_assign_value,
-            editing_assign_values=editing_assign_values,
-            selected_source_exam_id=request.args.get('source_exam_id', type=int),
-            format_datetime_local=format_datetime_local,
             previous_seb_key_count=len(previous_config_keys(editing_exam.get('seb_previous_config_keys'))) if editing_exam else 0,
             shared_seb=get_shared_seb_settings(),
         )
@@ -951,7 +945,8 @@ def create_admin_blueprint(deps):
         selected_course = (request.args.get('course') or '').strip()
         visible_students = [
             student for student in students
-            if (not selected_student_id or selected_student_id in str(student.get('username') or ''))
+            if (not selected_student_id or selected_student_id.casefold() in str(student.get('username') or '').casefold()
+                or selected_student_id.casefold() in str(student.get('name') or '').casefold())
             and (not selected_status or student['exam_status'] == selected_status)
             and (not selected_class_name or (student.get('class_name') or '').strip() == selected_class_name)
             and (not selected_major or (student.get('major') or '').strip() == selected_major)
@@ -961,6 +956,10 @@ def create_admin_blueprint(deps):
         return render_template(
             'admin_exam_detail.html',
             exam=exam,
+            exam_types=EXAM_TYPES,
+            schedule_labels=EXAM_SCHEDULE_LABELS,
+            schedule_status=exam_schedule_status(exam, batches, now),
+            question_plan=public_plan(exam.get('question_plan')),
             batches=batches,
             selected_batch=selected_batch,
             selected_batch_id=selected_batch_id,
@@ -1269,6 +1268,7 @@ def create_admin_blueprint(deps):
             flash(str(error), 'danger')
             return redirect(url_for('admin.admin_exams'))
         exam_type = (request.form.get('exam_type') or 'normal').strip()
+        schedule_later = parse_checkbox(request.form.get('schedule_later'))
         assign_type = (request.form.get('assign_type') or '').strip()
         assign_values = [
             value.strip()
@@ -1298,10 +1298,10 @@ def create_admin_blueprint(deps):
         if question_count < 1 or question_count > available_question_count:
             flash(f'抽题数量必须在 1 到 {available_question_count} 之间。', 'danger')
             return redirect(url_for('admin.admin_exams'))
-        if assign_type != 'student' and not assign_values:
+        if not schedule_later and assign_type != 'student' and not assign_values:
             flash('请选择分配范围。', 'danger')
             return redirect(url_for('admin.admin_exams'))
-        if assign_type == 'student':
+        if not schedule_later and assign_type == 'student':
             if not upload_file or upload_file.filename == '':
                 flash('请上传包含学号或姓名的 Excel 文件。', 'danger')
                 return redirect(url_for('admin.admin_exams'))
@@ -1323,7 +1323,7 @@ def create_admin_blueprint(deps):
         cursor = conn.cursor(dictionary=True)
         paper_auto_enabled = False
         try:
-            if assign_type == 'student':
+            if not schedule_later and assign_type == 'student':
                 _require_roster_preview(cursor, upload_file, 'create_exam')
             paper_auto_enabled = ensure_exam_paper_enabled(cursor, paper_id)
             cursor.execute(
@@ -1338,9 +1338,9 @@ def create_admin_blueprint(deps):
                     name,
                     paper_id,
                     question_count,
-                    exam_type if exam_type in {'normal', 'retake'} else 'normal',
-                    start_time,
-                    end_time,
+                    exam_type if exam_type in EXAM_TYPES and (exam_type != 'retake' or not schedule_later) else 'normal',
+                    None if schedule_later else start_time,
+                    None if schedule_later else end_time,
                     seb_required,
                     seb_config_key,
                     uuid.uuid4().hex,
@@ -1351,6 +1351,13 @@ def create_admin_blueprint(deps):
             frozen_question_count = replace_exam_question_pool(cursor, exam_id, paper_id)
             if frozen_question_count < question_count:
                 raise ValueError('当前题库可用题目不足，无法创建考试。')
+
+            if schedule_later:
+                conn.commit()
+                clear_exam_metadata_cache()
+                _finish_auto_enabled_paper(paper_id, paper_auto_enabled)
+                flash('考试创建成功，请添加批次并设置学生名单。', 'success')
+                return redirect(url_for('admin.admin_exam_detail', exam_id=exam_id))
 
             assignments = []
             missing_rows = []
@@ -1488,6 +1495,7 @@ def create_admin_blueprint(deps):
             flash(str(error), 'danger')
             return redirect(url_for('admin.admin_exams'))
         exam_type = (request.form.get('exam_type') or 'normal').strip()
+        settings_only = parse_checkbox(request.form.get('settings_only'))
         assign_type = (request.form.get('assign_type') or '').strip()
         assign_values = [
             value.strip()
@@ -1524,10 +1532,10 @@ def create_admin_blueprint(deps):
         if question_count < 1 or (question_count > available_question_count and not question_fields_unchanged):
             flash(f'抽题数量必须在 1 到 {available_question_count} 之间。', 'danger')
             return redirect(url_for('admin.admin_exams', edit_exam_id=exam_id))
-        if assign_type != 'student' and not assign_values:
+        if not settings_only and assign_type != 'student' and not assign_values:
             flash('请选择分配范围。', 'danger')
             return redirect(url_for('admin.admin_exams', edit_exam_id=exam_id))
-        if assign_type == 'student':
+        if not settings_only and assign_type == 'student':
             if upload_file and upload_file.filename:
                 if not allowed_excel_file(upload_file.filename):
                     flash('文件格式错误，仅支持 .xlsx。', 'danger')
@@ -1581,11 +1589,11 @@ def create_admin_blueprint(deps):
                 (exam_id,),
             )
             default_batch = cursor.fetchone()
-            if not default_batch:
+            if not settings_only and not default_batch:
                 raise ValueError('默认批次不存在，请先重新部署以完成数据迁移。')
             if replace_student_assignments:
                 _require_roster_preview(cursor, upload_file, 'update_exam', exam_id, default_batch['id'], request.form.get('student_import_mode', 'append'))
-            if schedule_restricts_access(default_batch, start_time, end_time) and not parse_checkbox(request.form.get('confirm_time_change')):
+            if not settings_only and schedule_restricts_access(default_batch, start_time, end_time) and not parse_checkbox(request.form.get('confirm_time_change')):
                 raise ValueError('推迟开始或提前结束可能中断正在作答的学生，请勾选时间调整确认后保存。')
             if assign_type == 'student' and not replace_student_assignments:
                 assignment_changed = False
@@ -1646,9 +1654,9 @@ def create_admin_blueprint(deps):
                     name,
                     paper_id,
                     stored_question_count,
-                    exam_type if exam_type in {'normal', 'retake'} else 'normal',
-                    start_time,
-                    end_time,
+                    exam_type if exam_type in EXAM_TYPES else existing_exam['exam_type'],
+                    existing_exam.get('start_time') if settings_only else start_time,
+                    existing_exam.get('end_time') if settings_only else end_time,
                     seb_required,
                     seb_config_key,
                     retained_keys,
@@ -1658,6 +1666,13 @@ def create_admin_blueprint(deps):
                     exam_id,
                 )
             )
+
+            if settings_only:
+                conn.commit()
+                clear_exam_metadata_cache()
+                _finish_auto_enabled_paper(paper_id, paper_auto_enabled)
+                flash('考试设置已保存。', 'success')
+                return redirect(url_for('admin.admin_exam_detail', exam_id=exam_id))
 
             assignments = []
             missing_rows = []

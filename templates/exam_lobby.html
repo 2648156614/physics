@@ -56,7 +56,7 @@
     <section class="lobby-card" aria-labelledby="exam-name" data-lobby-state="{{ state }}">
         <div class="lobby-card-header">
             <div>
-                <p class="lobby-type">{{ '补考' if exam.exam_type == 'retake' else '正式考试' }}</p>
+                <p class="lobby-type">{{ exam_type_label }}</p>
                 <h2 id="exam-name">{{ exam.name }}</h2>
             </div>
             <span class="lobby-status lobby-status--{{ state }}">{{ labels[state] }}</span>

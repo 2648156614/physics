@@ -301,6 +301,13 @@
                 <i class="bi bi-grid me-2"></i> 首页
             </a>
 
+            {% if request.path == '/admin' %}
+            <a class="admin-sidebar-home" href="{{ url_for('admin.admin_exams') }}"><i class="bi bi-calendar-check me-2"></i> 考试管理</a>
+            <a class="admin-sidebar-home" href="{{ url_for('admin_manage_problems') }}"><i class="bi bi-journals me-2"></i> 题库管理</a>
+            <a class="admin-sidebar-home" href="{{ url_for('admin_user_management') }}"><i class="bi bi-people me-2"></i> 班级与学生</a>
+            <a class="admin-sidebar-home" href="{{ url_for('admin_all_problems_stats') }}"><i class="bi bi-bar-chart me-2"></i> 答题统计</a>
+            <a class="admin-sidebar-home" href="{{ url_for('admin.admin_exams', _anchor='shared-seb-settings') }}"><i class="bi bi-shield-lock me-2"></i> SEB 配置</a>
+            {% else %}
             <div class="admin-sidebar-group">
                 <button class="admin-sidebar-toggle {{ 'active' if exam_active else '' }}" type="button"
                         data-bs-toggle="collapse" data-bs-target="#{{ prefix }}-exam-menu"
@@ -337,6 +344,7 @@
                     <a class="admin-sidebar-link {{ 'active' if request.path == '/admin/add_problem' else '' }}" href="{{ url_for('admin_add_problem') }}">添加题目</a>
                 </div>
             </div>
+            {% endif %}
         </nav>
     {% endmacro %}
 

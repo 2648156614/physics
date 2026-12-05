@@ -12,6 +12,7 @@ from services.error_recovery_service import build_seb_quit_url
 from services.generation_errors import TemplateGenerationError
 from services.submission_receipt_service import receipt_key, answer_fingerprint, restore_receipt_state
 from services.numeric_submission_service import parse_answer, parse_time
+from services.exam_batch_service import EXAM_TYPES
 
 
 def create_exam_blueprint(deps):
@@ -277,6 +278,7 @@ def create_exam_blueprint(deps):
         response = make_response(render_template(
             'exam_lobby.html', state=state, exam=exam, start=start, end=end,
             duration=max(0, int((end - start).total_seconds() // 60)) if start and end else None,
+            exam_type_label=EXAM_TYPES.get(exam.get('exam_type'), '正式考试') if exam else None,
             remaining=remaining, entry_url=entry_url, preview=preview,
             seb_required=is_seb_exam_required(exam) if not preview else False,
         ))

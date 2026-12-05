@@ -1,52 +1,16 @@
 {% extends "base.html" %}
-
-{% block title %}考试批次管理{% endblock %}
+{% block title %}考试管理{% endblock %}
+{% block body_class %}exam-admin-page{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/exam-admin.css') }}">{% endblock %}
 
 {% block content %}
-<style>
-.assign-checkbox-list {
-    max-height: 220px;
-    overflow-y: auto;
-    background: #fff;
-}
-.assign-checkbox-list .form-check {
-    border-radius: 6px;
-    margin-bottom: 2px;
-    padding-left: 2rem;
-}
-.assign-checkbox-list .form-check:hover {
-    background: #f6f8fa;
-}
-.assign-checkbox-list .form-check-input:checked + .form-check-label {
-    font-weight: 600;
-}
-.exam-question-planner {
-    min-width: 0;
-    overflow-wrap: anywhere;
-}
-.exam-question-planner .form-check,
-.exam-question-planner summary {
-    min-height: 44px;
-    cursor: pointer;
-}
-.exam-question-planner .form-check {
-    padding-top: .5rem !important;
-    padding-bottom: .5rem !important;
-}
-</style>
+<header class="exam-page-heading">
+    <h1>考试管理</h1>
+    <a href="{{ url_for('admin_dashboard') }}" class="btn btn-outline-secondary">返回后台</a>
+</header>
 
-<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
-    <div>
-        <h2 class="mb-1">考试批次管理</h2>
-        <div class="text-muted">所有考试都通过批次配置，支持按班级、专业、课程号或 Excel 名单分配。</div>
-    </div>
-    <a href="{{ url_for('admin_dashboard') }}" class="btn btn-outline-secondary">
-        <i class="bi bi-arrow-left"></i> 返回后台
-    </a>
-</div>
-
-<details class="card mb-4">
-    <summary class="card-header">统一 SEB 配置{% if not shared_seb.seb_config_key %} · 尚未配置{% endif %}</summary>
+<details class="exam-admin-panel exam-shared-settings mb-3" id="shared-seb-settings">
+    <summary class="exam-section-heading">统一 SEB 配置{% if not shared_seb.seb_config_key %} · 尚未配置{% endif %}</summary>
     <div class="card-body">
         <p>只需制作一次配置文件。以后新建考试、调整名单和时间或更新网站，都可以继续使用。</p>
         <p class="mb-2">Start URL：<code class="user-select-all">{{ url_for('exam.seb_shared_start', _external=True) }}</code></p>
@@ -60,168 +24,139 @@
         </form>
     </div>
 </details>
-<div class="row g-4">
-    <div class="col-lg-5">
-        <div class="card border-0 shadow-sm mb-4">
-            <div class="card-header bg-primary text-white">
-                <h5 class="mb-0"><i class="bi bi-calendar-plus me-2"></i>新建 / 分配考试</h5>
-            </div>
-            <div class="card-body">
-                <form method="post" action="{{ url_for('admin.admin_create_exam') }}" enctype="multipart/form-data" class="vstack gap-3" data-roster-preview="create_exam" data-question-planner>
-                    <div>
-                        <label class="form-label">考试名称</label>
-                        <input class="form-control" name="name" required placeholder="例如：2025-2026 学年期末补考">
-                    </div>
-                    <div class="row g-3">
-                        <div class="col-md-7">
-                            <label class="form-label">题库</label>
-                            <select class="form-select exam-paper-select" name="paper_id" required>
-                                {% for paper in exam_papers %}
-                                <option value="{{ paper.id }}" data-template-count="{{ paper.template_count }}">{{ paper.name }}（{{ paper.template_count }}题{% if not paper.is_enabled %}，当前关闭，保存后自动开启{% endif %}）</option>
-                                {% endfor %}
-                            </select>
-                        </div>
-                        <div class="col-md-5">
-                            <label class="form-label">考试类型</label>
-                            <select class="form-select" name="exam_type" id="exam-type">
-                                <option value="normal">正式考试</option>
-                                <option value="retake">补考</option>
-                            </select>
-                        </div>
-                    </div>
-                    <div>
-                        <label class="form-label">每名学生抽取题数</label>
-                        <input class="form-control exam-question-count" type="number" name="question_count" min="1" required>
-                        <div class="form-text exam-question-count-hint"></div>
-                    </div>
-                    <div class="border rounded p-3 bg-light">
-                        <div class="form-check form-switch mb-2">
-                            <input class="form-check-input" type="checkbox" role="switch" name="seb_required" id="seb-required">
-                            <label class="form-check-label fw-semibold" for="seb-required">使用 Safe Exam Browser 安全考试</label>
-                        </div>
-                        <label class="form-label">SEB 配置方式</label>
-                        <select class="form-select" name="seb_config_mode" aria-label="SEB 配置方式"><option value="shared">使用统一配置（推荐）</option><option value="exam">本场独立配置</option></select>
-                        <div data-seb-independent>
-                        <label class="form-label mt-2" for="seb-config-key">本场 Config Key</label>
-                        <input class="form-control font-monospace" id="seb-config-key" name="seb_config_key" maxlength="64" placeholder="保存 .seb 配置后粘贴 64 位 Config Key">
-                        <div class="form-text">独立配置可先留空创建，再制作本场文件。</div>
-                        </div>
-                    </div>
-                    <div>
-                        <label class="form-label">首个批次名称</label>
-                        <input class="form-control" name="batch_name" required value="默认批次" placeholder="例如：机电一班上午场">
-                    </div>
-                    <div class="row g-3">
-                        <div class="col-md-6">
-                            <label class="form-label">开始时间</label>
-                            <input class="form-control" type="datetime-local" name="start_time">
-                        </div>
-                        <div class="col-md-6">
-                            <label class="form-label">结束时间</label>
-                            <input class="form-control" type="datetime-local" name="end_time">
-                        </div>
-                    </div>
-                    <div>
-                        <label class="form-label">分配方式</label>
-                        <select class="form-select" name="assign_type" id="assign-type" required>
-                            <option value="class">班级</option>
-                            <option value="major">专业</option>
-                            <option value="course">课程号</option>
-                            <option value="student">导入 Excel 名单</option>
-                        </select>
-                    </div>
-                    <div id="assign-value-wrap">
-                        <label class="form-label">分配值</label>
-                        <div class="border rounded p-2 assign-checkbox-list" id="assign-value">
-                            <div data-assign-group="class">
-                            {% for item in class_options %}
-                                <label class="form-check py-1">
-                                    <input class="form-check-input" type="checkbox" name="assign_value" value="{{ item }}">
-                                    <span class="form-check-label">{{ item }}</span>
-                                </label>
-                            {% endfor %}
-                            </div>
-                            <div data-assign-group="major">
-                            {% for item in major_options %}
-                                <label class="form-check py-1">
-                                    <input class="form-check-input" type="checkbox" name="assign_value" value="{{ item }}">
-                                    <span class="form-check-label">{{ item }}</span>
-                                </label>
-                            {% endfor %}
-                            </div>
-                            <div data-assign-group="course">
-                            {% for item in course_options %}
-                                <label class="form-check py-1">
-                                    <input class="form-check-input" type="checkbox" name="assign_value" value="{{ item }}">
-                                    <span class="form-check-label">{{ item }}</span>
-                                </label>
-                            {% endfor %}
-                            </div>
-                        </div>
-                        <div class="form-text">勾选一个或多个范围即可。</div>
-                    </div>
-                    <div id="student-file-wrap" class="d-none">
-                        <label class="form-label">Excel 文件</label>
-                        <input class="form-control" type="file" name="student_file" id="student-file" accept=".xlsx">
-                        <div class="form-text">支持学号或姓名列，系统会匹配账户并自动生成未找到名单文件。</div>
-                    </div>
-                    <button class="btn btn-primary" type="submit">
-                        <i class="bi bi-check2-circle"></i> 创建考试
-                    </button>
-                </form>
+<div class="exam-admin-layout">
+    <section class="exam-admin-panel" aria-labelledby="exam-list-title">
+        <div class="exam-panel-heading">
+            <h2 id="exam-list-title">已创建的考试</h2>
+            <div class="exam-toolbar">
+                <input class="form-control" type="search" placeholder="搜索考试名称" aria-label="搜索考试名称" data-exam-search>
+                <select class="form-select" aria-label="考试状态" data-exam-status>
+                    <option value="">全部状态</option>
+                    {% for value, label in schedule_labels.items() %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+                </select>
             </div>
         </div>
-
-        {% if editing_exam %}
-        <div class="card border-0 shadow-sm">
-            <div class="card-header bg-warning text-dark d-flex justify-content-between align-items-center">
-                <h5 class="mb-0"><i class="bi bi-pencil-square me-2"></i>编辑考试</h5>
-                <a class="btn btn-sm btn-outline-dark" href="{{ url_for('admin.admin_exams') }}">关闭</a>
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0 exam-admin-table">
+                <thead><tr><th>考试名称</th><th>考试时间</th><th>班级与批次</th><th>每人题数</th><th>状态</th><th>操作</th></tr></thead>
+                <tbody data-exam-rows>
+                {% for exam in exams %}
+                    {% set batches = exam.batches|selectattr('status', 'equalto', 'active')|list %}
+                    <tr data-exam-name="{{ exam.name }}" data-exam-status="{{ exam.schedule_status }}">
+                        <td><strong>{{ exam.name }}</strong>
+                            <small class="d-block text-muted">{{ exam_types.get(exam.exam_type, '正式考试') }}{% if exam.seb_required %} · SEB{% endif %}</small></td>
+                        <td>{% for batch in batches[:2] %}
+                            <div class="small text-nowrap">{{ batch.start_time.strftime('%m-%d %H:%M') if batch.start_time else '不限开始' }}<br>
+                            {{ batch.end_time.strftime('%m-%d %H:%M') if batch.end_time else '不限结束' }}</div>
+                            {% else %}<span class="text-muted">—</span>{% endfor %}</td>
+                        <td>{% for batch in batches[:2] %}<div class="small">{{ batch.name }}{% if batch.classes %}<small class="d-block text-muted">{{ batch.classes }}</small>{% endif %}</div>
+                            {% else %}<span class="text-muted">待安排</span>{% endfor %}
+                            {% if batches|length > 2 %}<small class="text-muted">共 {{ batches|length }} 批</small>{% endif %}</td>
+                        <td class="text-nowrap">{{ exam.question_count or '全部' }}</td>
+                        <td><span class="exam-status exam-status--{{ exam.schedule_status }}">{{ schedule_labels[exam.schedule_status] }}</span></td>
+                        <td><div class="exam-row-actions">
+                            <a class="btn btn-sm btn-outline-primary text-nowrap" href="{{ url_for('admin.admin_exam_detail', exam_id=exam.id) }}">查看详情</a>
+                            <details class="exam-row-menu">
+                                <summary class="btn btn-sm btn-outline-secondary" aria-label="{{ exam.name }}的更多操作">⋯</summary>
+                                {% if exam.status != 'archived' %}<a class="btn btn-sm btn-outline-primary" href="{{ url_for('admin.admin_exams', edit_exam_id=exam.id) }}">编辑</a>{% endif %}
+                                <form method="post" action="{{ url_for('admin.admin_delete_exam', exam_id=exam.id) }}" onsubmit="return confirm('确定继续吗？未开始的考试会删除，已有考试数据的考试会归档并保留成绩。');">
+                                    <button class="btn btn-sm btn-outline-danger" type="submit">删除或归档</button>
+                                </form>
+                            </details>
+                        </div></td>
+                    </tr>
+                {% endfor %}
+                    <tr data-exam-empty {% if exams %}hidden{% endif %}><td colspan="6" class="text-center text-muted py-4">{{ '没有符合条件的考试' if exams else '暂无考试' }}</td></tr>
+                </tbody>
+            </table>
+        </div>
+        <div class="exam-panel-footer" data-exam-pagination>
+            <span data-exam-result aria-live="polite">共 {{ exams|length }} 场</span>
+            <div class="exam-toolbar">
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-exam-prev disabled>上一页</button>
+                <span data-exam-page></span>
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-exam-next disabled>下一页</button>
             </div>
-            <div class="card-body">
-                <form method="post" action="{{ url_for('admin.admin_update_exam', exam_id=editing_exam.id) }}" enctype="multipart/form-data" class="vstack gap-3" data-roster-preview="update_exam" data-question-planner data-exam-id="{{ editing_exam.id }}">
-                    <div>
-                        <label class="form-label">考试名称</label>
-                        <input class="form-control" name="name" required value="{{ editing_exam.name }}">
-                    </div>
+        </div>
+    </section>
+
+    <section class="exam-admin-panel" id="exam-editor" aria-labelledby="exam-editor-title">
+        <div class="exam-panel-heading"><h2 id="exam-editor-title"><i class="bi bi-pencil-square" aria-hidden="true"></i> {{ '编辑考试' if editing_exam else '创建考试' }}</h2></div>
+        <form method="post" action="{{ url_for('admin.admin_update_exam', exam_id=editing_exam.id) if editing_exam else url_for('admin.admin_create_exam') }}"
+              class="exam-editor" {% if editing_exam %}data-question-planner data-exam-id="{{ editing_exam.id }}"{% else %}data-single-paper{% endif %}>
+            <input type="hidden" name="{{ 'settings_only' if editing_exam else 'schedule_later' }}" value="1">
+            <section class="exam-form-section">
+                <h3 class="exam-section-heading">基本信息</h3>
+                <div class="exam-section-body">
+                    <label class="form-label" for="exam-name">考试名称</label>
+                    <input id="exam-name" class="form-control" name="name" value="{{ editing_exam.name if editing_exam else '' }}" required placeholder="例如：大学物理阶段考试">
+                    <fieldset class="mt-3">
+                        <legend class="form-label">考试类型</legend>
+                        <div class="exam-options">
+                        {% set current_type = editing_exam.exam_type if editing_exam else 'normal' %}
+                        {% for value, label in exam_types.items() if value != 'retake' or current_type == 'retake' %}
+                            <label class="exam-option"><input class="form-check-input" type="radio" name="exam_type" value="{{ value }}" {% if value == current_type %}checked{% endif %} required> {{ label }}</label>
+                        {% endfor %}
+                        </div>
+                    </fieldset>
+                </div>
+            </section>
+            <section class="exam-form-section">
+                <h3 class="exam-section-heading">题目设置</h3>
+                <div class="exam-section-body">
                     <div class="row g-3">
                         <div class="col-md-7">
-                            <label class="form-label">题库</label>
-                            <select class="form-select exam-paper-select" name="paper_id" required>
+                            <label class="form-label" for="exam-paper">选择题库</label>
+                            <select class="form-select exam-paper-select" id="exam-paper" name="paper_id" required>
+                                {% if not editing_exam %}<option value="">请选择题库</option>{% endif %}
                                 {% for paper in exam_papers %}
-                                <option value="{{ paper.id }}" data-template-count="{{ [paper.template_count, editing_exam.editable_question_count] | max if editing_exam.paper_id == paper.id else paper.template_count }}" {% if editing_exam.paper_id == paper.id %}selected{% endif %}>{{ paper.name }}（{{ paper.template_count }}题{% if not paper.is_enabled %}，当前关闭，保存后自动开启{% endif %}）</option>
+                                <option value="{{ paper.id }}" data-template-count="{{ paper.template_count }}" {% if editing_exam and editing_exam.paper_id == paper.id %}selected{% endif %}>{{ paper.name }}（{{ paper.template_count }}题{% if not paper.is_enabled %}，保存后自动开启{% endif %}）</option>
                                 {% endfor %}
                             </select>
                         </div>
-                        <div class="col-md-5">
-                            <label class="form-label">考试类型</label>
-                            <select class="form-select" name="exam_type" id="edit-exam-type">
-                                <option value="normal" {% if editing_exam.exam_type == 'normal' %}selected{% endif %}>正式考试</option>
-                                <option value="retake" {% if editing_exam.exam_type == 'retake' %}selected{% endif %}>补考</option>
-                            </select>
-                        </div>
                     </div>
-                    <div>
-                        <label class="form-label">每名学生抽取题数</label>
-                        <input class="form-control exam-question-count" type="number" name="question_count" min="1" required value="{{ editing_exam.editable_question_count }}">
+                    {% if editing_exam %}
+                    <div class="mt-3">
+                        <label class="form-label" for="exam-count">每名学生抽取题数</label>
+                        <input id="exam-count" class="form-control exam-question-count" type="number" name="question_count" min="1" required value="{{ editing_exam.editable_question_count }}">
                         <div class="form-text exam-question-count-hint"></div>
                     </div>
-                    <div class="border rounded p-3 bg-light">
-                        <div class="form-check form-switch mb-2">
-                            <input class="form-check-input" type="checkbox" role="switch" name="seb_required" id="edit-seb-required" {% if editing_exam.seb_required %}checked{% endif %}>
-                            <label class="form-check-label fw-semibold" for="edit-seb-required">使用 Safe Exam Browser 安全考试</label>
+                    {% else %}
+                    <details class="exam-mandatory mt-3">
+                        <summary>设置必考题 <span data-mandatory-selection>未选择</span></summary>
+                        <div data-mandatory-list class="exam-question-list"></div>
+                    </details>
+                    <div class="mt-3">
+                        <label class="form-label" for="exam-random">额外随机抽题</label>
+                        <input id="exam-random" class="form-control exam-random" type="number" min="0" step="1" value="0" required>
+                        <div class="form-text">从同一题库中未选为必考的题目里抽取。</div>
+                    </div>
+                    <input type="hidden" name="question_plan">
+                    <input type="hidden" name="question_count">
+                    <p class="exam-question-summary mt-3 mb-0" data-plan-summary aria-live="polite">请先选择题库。</p>
+                    <p class="text-danger small mt-2 mb-0" data-plan-error role="alert" hidden></p>
+                    {% endif %}
+                    <noscript><p class="text-danger">请启用 JavaScript 后设置选题方案。</p></noscript>
+                </div>
+            </section>
+
+            <section class="exam-form-section" data-exam-security>
+                <h3 class="exam-section-heading">考试安全</h3>
+                <div class="exam-section-body">
+                    <label class="form-check mb-2"><input class="form-check-input" type="checkbox" name="seb_required" {% if editing_exam and editing_exam.seb_required %}checked{% endif %}> 要求使用 Safe Exam Browser（SEB）</label>
+                    <fieldset data-seb-modes>
+                        <legend class="form-label">配置方式</legend>
+                        {% set config_mode = editing_exam.seb_config_mode if editing_exam else 'shared' %}
+                        <div class="exam-options">
+                            <label class="exam-option"><input class="form-check-input" type="radio" name="seb_config_mode" value="shared" {% if config_mode == 'shared' %}checked{% endif %}> 统一配置</label>
+                            <label class="exam-option"><input class="form-check-input" type="radio" name="seb_config_mode" value="exam" {% if config_mode != 'shared' %}checked{% endif %}> 独立配置</label>
                         </div>
-                        <label class="form-label">SEB 配置方式</label>
-                        <select class="form-select" name="seb_config_mode" aria-label="SEB 配置方式"><option value="shared" {% if editing_exam.seb_config_mode == 'shared' %}selected{% endif %}>使用统一配置（推荐）</option><option value="exam" {% if editing_exam.seb_config_mode != 'shared' %}selected{% endif %}>本场独立配置</option></select>
-                        <div class="form-text">统一配置使用页面上方的固定地址和 Key；下方地址与 Key 仅供独立配置使用。切换方式后需让学生使用对应文件重新进入。</div>
-                        <div data-seb-independent>
-                        <label class="form-label mt-2" for="edit-seb-config-key">本场 Config Key</label>
-                        <input class="form-control font-monospace" id="edit-seb-config-key" name="seb_config_key" maxlength="64" value="{{ editing_exam.seb_config_key or '' }}" placeholder="64 位 Config Key">
-                        <div class="form-text">更换后默认继续接受旧配置，避免中断已进入的学生。当前保留 {{ previous_seb_key_count }} 个旧配置。</div>
-                        <label class="form-check mt-2">
-                            <input class="form-check-input" type="checkbox" name="retire_previous_seb_keys">
-                            <span class="form-check-label">停用所有旧配置，仅接受本次保存的 Config Key</span>
-                        </label>
+                    </fieldset>
+                    <div data-seb-independent class="mt-2">
+                        <label class="form-label" for="exam-seb-key">本场 Config Key</label>
+                        <input class="form-control font-monospace" id="exam-seb-key" name="seb_config_key" maxlength="64" value="{{ editing_exam.seb_config_key or '' if editing_exam else '' }}" placeholder="64 位 Config Key，可先留空">
+                        {% if editing_exam %}
+                        <label class="form-check mt-2"><input class="form-check-input" type="checkbox" name="retire_previous_seb_keys"> 停用旧配置（当前保留 {{ previous_seb_key_count }} 个）</label>
                         {% if editing_exam.seb_quit_token %}
                         <div class="small mt-3">
                             <div class="text-muted">SEB Start URL</div>
@@ -233,217 +168,21 @@
                             <div class="text-muted mt-1">可临时作为 Start URL 检查 SEB 配置。测试后改回正式地址，保存并重新同步 Config Key。</div>
                         </div>
                         {% endif %}
-                        </div>
+                        {% endif %}
                     </div>
-                    <div class="row g-3">
-                        <div class="col-md-6">
-                            <label class="form-label">开始时间</label>
-                            <input class="form-control" type="datetime-local" name="start_time" value="{{ editing_exam.start_time.strftime('%Y-%m-%dT%H:%M') if editing_exam.start_time else '' }}">
-                        </div>
-                        <div class="col-md-6">
-                            <label class="form-label">结束时间</label>
-                            <input class="form-control" type="datetime-local" name="end_time" value="{{ editing_exam.end_time.strftime('%Y-%m-%dT%H:%M') if editing_exam.end_time else '' }}">
-                        </div>
-                    </div>
-                    <label class="form-check">
-                        <input class="form-check-input" type="checkbox" name="confirm_time_change">
-                        <span class="form-check-label">确认调整可能中断正在作答的学生（推迟开始或提前结束时需勾选）</span>
-                    </label>
-                    <div>
-                        <label class="form-label">当前分配</label>
-                        <div class="form-control bg-light" style="min-height: 2.5rem;">
-                            {% if editing_assignments %}
-                                {% for item in editing_assignments %}
-                                    <span class="badge bg-secondary me-1">{{ item.assign_type }}: {{ item.assign_value }}</span>
-                                {% endfor %}
-                            {% else %}
-                                <span class="text-muted">暂无分配</span>
-                            {% endif %}
-                        </div>
-                    </div>
-                    <div>
-                        <label class="form-label">分配方式</label>
-                        <select class="form-select" name="assign_type" id="edit-assign-type" required>
-                            <option value="class" {% if editing_assign_type == 'class' %}selected{% endif %}>班级</option>
-                            <option value="major" {% if editing_assign_type == 'major' %}selected{% endif %}>专业</option>
-                            <option value="course" {% if editing_assign_type == 'course' %}selected{% endif %}>课程号</option>
-                            <option value="student" {% if editing_assign_type == 'student' %}selected{% endif %}>导入 Excel 名单</option>
-                        </select>
-                    </div>
-                    <div id="edit-assign-value-wrap">
-                        <label class="form-label">分配值</label>
-                        <div class="border rounded p-2 assign-checkbox-list" id="edit-assign-value">
-                            <div data-assign-group="class">
-                            {% for item in class_options %}
-                                <label class="form-check py-1">
-                                    <input class="form-check-input" type="checkbox" name="assign_value" value="{{ item }}" {% if editing_assign_type == 'class' and item in editing_assign_values %}checked{% endif %}>
-                                    <span class="form-check-label">{{ item }}</span>
-                                </label>
-                            {% endfor %}
-                            </div>
-                            <div data-assign-group="major">
-                            {% for item in major_options %}
-                                <label class="form-check py-1">
-                                    <input class="form-check-input" type="checkbox" name="assign_value" value="{{ item }}" {% if editing_assign_type == 'major' and item in editing_assign_values %}checked{% endif %}>
-                                    <span class="form-check-label">{{ item }}</span>
-                                </label>
-                            {% endfor %}
-                            </div>
-                            <div data-assign-group="course">
-                            {% for item in course_options %}
-                                <label class="form-check py-1">
-                                    <input class="form-check-input" type="checkbox" name="assign_value" value="{{ item }}" {% if editing_assign_type == 'course' and item in editing_assign_values %}checked{% endif %}>
-                                    <span class="form-check-label">{{ item }}</span>
-                                </label>
-                            {% endfor %}
-                            </div>
-                        </div>
-                        <div class="form-text">勾选一个或多个范围即可。</div>
-                    </div>
-                    <div id="edit-student-file-wrap" class="d-none">
-                        <label class="form-label">Excel 文件</label>
-                        <input class="form-control" type="file" name="student_file" id="edit-student-file" accept=".xlsx">
-                        <select class="form-select mt-2" name="student_import_mode" aria-label="名单导入方式">
-                            <option value="append">补充学生，保留原名单</option>
-                            <option value="replace">替换当前名单，保留历史答题记录</option>
-                        </select>
-                        <div class="form-text">不上传文件则保留名单。移出名单的学生无法继续进入，历史记录仍可查看。</div>
-                    </div>
-                    <button class="btn btn-warning" type="submit">
-                        <i class="bi bi-save"></i> 保存修改
-                    </button>
-                </form>
+                </div>
+            </section>
+            {% if not editing_exam %}<p class="form-text mb-0">创建后，在考试详情添加批次、导入学生并设置起止时间。</p>{% endif %}
+            <div class="exam-editor-actions">
+                <a class="btn btn-outline-secondary" href="{{ url_for('admin.admin_exam_detail', exam_id=editing_exam.id) if editing_exam else url_for('admin_dashboard') }}">取消</a>
+                <button class="btn btn-primary" type="submit" {% if not editing_exam %}disabled{% endif %}>{{ '保存修改' if editing_exam else '创建考试' }}</button>
             </div>
-        </div>
-        {% endif %}
-    </div>
-
-    <div class="col-lg-7">
-        <div class="card border-0 shadow-sm">
-            <div class="card-header bg-light">
-                <h5 class="mb-0"><i class="bi bi-list-check me-2"></i>考试列表</h5>
-            </div>
-            <div class="table-responsive">
-                <table class="table table-sm align-middle mb-0">
-                    <thead>
-                    <tr>
-                        <th>名称</th>
-                        <th>题库</th>
-                        <th>题数</th>
-                        <th>时间</th>
-                        <th>批次/人数</th>
-                        <th>状态</th>
-                        <th>操作</th>
-                    </tr>
-                    </thead>
-                    <tbody>
-                    {% for exam in exams %}
-                    <tr>
-                        <td>
-                            <div class="fw-semibold">{{ exam.name }}</div>
-                            <small class="text-muted">{{ '补考' if exam.exam_type == 'retake' else '正式考试' }}</small>
-                            {% if exam.seb_required %}
-                            <span class="badge bg-dark ms-1">SEB{% if exam.seb_config_mode == 'shared' %}统一{% if not shared_seb.seb_config_key %}待配置{% endif %}{% elif not exam.seb_config_key %}待配置{% endif %}</span>
-                            {% endif %}
-                        </td>
-                        <td>{{ exam.paper_name }}</td>
-                        <td>{{ exam.question_count if exam.question_count else '全部' }}</td>
-                        <td>
-                            <small>
-                                {% if exam.start_time %}{{ exam.start_time.strftime('%Y-%m-%d %H:%M') }}{% else %}不限开始{% endif %}<br>
-                                {% if exam.end_time %}{{ exam.end_time.strftime('%Y-%m-%d %H:%M') }}{% else %}不限结束{% endif %}
-                            </small>
-                        </td>
-                        <td>{{ exam.batch_count }}批 / {{ exam.student_count }}人</td>
-                        <td><span class="badge {{ 'bg-secondary' if exam.status == 'archived' else 'bg-success' }}">{{ '已归档' if exam.status == 'archived' else exam.status }}</span></td>
-                        <td>
-                            <a class="btn btn-sm btn-success" href="{{ url_for('admin.admin_exam_detail', exam_id=exam.id) }}">进入考试</a>
-                            {% if exam.status != 'archived' %}<a class="btn btn-sm btn-outline-primary" href="{{ url_for('admin.admin_exams', edit_exam_id=exam.id) }}">编辑</a>{% endif %}
-                            <form method="post" action="{{ url_for('admin.admin_delete_exam', exam_id=exam.id) }}" class="d-inline" onsubmit="return confirm('确定继续吗？未开始的考试会删除，已有考试数据的考试会归档并保留成绩。');">
-                                <button class="btn btn-sm btn-outline-danger" type="submit">
-                                    <i class="bi bi-archive"></i> 删除或归档
-                                </button>
-                            </form>
-                        </td>
-                    </tr>
-                    {% else %}
-                    <tr><td colspan="7" class="text-center text-muted py-4">还没有考试批次</td></tr>
-                    {% endfor %}
-                    </tbody>
-                </table>
-            </div>
-        </div>
-    </div>
+        </form>
+    </section>
 </div>
-
-<script src="{{ url_for('static', filename='js/exam-question-planner.js', v='1') }}"></script>
-<script>
-document.addEventListener('DOMContentLoaded', function () {
-    document.querySelectorAll('form').forEach(function (form) {
-        const paperSelect = form.querySelector('.exam-paper-select');
-        const countInput = form.querySelector('.exam-question-count');
-        const hint = form.querySelector('.exam-question-count-hint');
-        if (!paperSelect || !countInput || !hint || form.hasAttribute('data-question-planner')) return;
-
-        function syncQuestionCount() {
-            const option = paperSelect.options[paperSelect.selectedIndex];
-            const available = Number(option ? option.dataset.templateCount : 0);
-            countInput.max = String(available);
-            if (!countInput.value || Number(countInput.value) > available) {
-                countInput.value = available ? String(available) : '';
-            }
-            hint.textContent = available ? `该题库共有 ${available} 道题` : '该题库暂无题目';
-        }
-
-        paperSelect.addEventListener('change', syncQuestionCount);
-        syncQuestionCount();
-    });
-
-    function bindAssignToggle(examTypeId, assignTypeId, valueWrapId, valueInputId, fileWrapId, fileInputId, requireFileWhenStudent) {
-        const examType = examTypeId ? document.getElementById(examTypeId) : null;
-        const assignType = document.getElementById(assignTypeId);
-        const assignValueWrap = document.getElementById(valueWrapId);
-        const assignValue = document.getElementById(valueInputId);
-        const fileWrap = document.getElementById(fileWrapId);
-        const fileInput = document.getElementById(fileInputId);
-        if (!assignType || !assignValueWrap || !assignValue || !fileWrap || !fileInput) return;
-
-        function syncFields() {
-            const isStudent = assignType.value === 'student';
-            assignValueWrap.classList.toggle('d-none', isStudent);
-            fileWrap.classList.toggle('d-none', !isStudent);
-            fileInput.required = isStudent && requireFileWhenStudent;
-            assignValue.querySelectorAll('[data-assign-group]').forEach(function (group) {
-                const isActive = group.dataset.assignGroup === assignType.value;
-                group.hidden = !isActive;
-                group.querySelectorAll('input[type="checkbox"]').forEach(function (checkbox) {
-                    checkbox.disabled = !isActive || isStudent;
-                    if (!isActive) {
-                        checkbox.checked = false;
-                    }
-                });
-            });
-        }
-
-        if (examType) {
-            examType.addEventListener('change', function () {
-                if (examType.value === 'retake') {
-                    assignType.value = 'student';
-                }
-                syncFields();
-            });
-        }
-        assignType.addEventListener('change', syncFields);
-        syncFields();
-    }
-
-    bindAssignToggle('exam-type', 'assign-type', 'assign-value-wrap', 'assign-value', 'student-file-wrap', 'student-file', true);
-    bindAssignToggle('edit-exam-type', 'edit-assign-type', 'edit-assign-value-wrap', 'edit-assign-value', 'edit-student-file-wrap', 'edit-student-file', false);
-});
-</script>
 {% endblock %}
 
 {% block scripts %}
-<script src="{{ url_for('static', filename='js/exam-roster-preview.js') }}"></script>
-<script src="{{ url_for('static', filename='js/seb-settings.js') }}"></script>
+<script src="{{ url_for('static', filename='js/exam-question-planner.js', v='1') }}"></script>
+<script src="{{ url_for('static', filename='js/exam-admin.js') }}"></script>
 {% endblock %}

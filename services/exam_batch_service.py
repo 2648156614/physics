@@ -1,6 +1,9 @@
 from datetime import datetime
 
 
+EXAM_TYPES = {'normal': '正式考试', 'mock': '模拟考试', 'quiz': '随堂测验', 'retake': '补考'}
+
+
 EXAM_STUDENT_STATUS_LABELS = {
     'removed': '已移出名单',
     'not_open': '未到考试时间',

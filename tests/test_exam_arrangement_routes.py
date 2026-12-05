@@ -263,24 +263,54 @@ class ArrangementRouteTests(unittest.TestCase):
         env.globals['url_for'] = lambda endpoint, **kw: '/'+endpoint
         exam = self.exam()
         exam.update(editable_question_count=2, paper_name='paper', batch_count=2,student_count=1)
+        exam.update(batches=[], schedule_status='unscheduled')
+        from services.exam_batch_service import EXAM_TYPES, EXAM_STUDENT_STATUS_LABELS
+        schedule_labels = {'unscheduled': '待安排'}
         context = dict(editing_exam=exam,exams=[exam],exam_papers=[dict(id=10,template_count=3,is_enabled=True,name='paper')],
-                       class_options=['A'],major_options=['P'],course_options=['C'],retake_candidates=[],
-                       editing_assignments=[],editing_assign_type='class',editing_assign_values=['A'],
-                       selected_source_exam_id=None,previous_seb_key_count=1,
+                       exam_types=EXAM_TYPES, schedule_labels=schedule_labels, previous_seb_key_count=1,
                        shared_seb=dict(seb_config_key=None, seb_quit_token='shared-token'))
         html = env.get_template('admin_exams.html').render(**context)
-        for control in ['student_import_mode','retire_previous_seb_keys','confirm_time_change','exam.seb_test']:
+        for control in ['settings_only','retire_previous_seb_keys','exam.seb_test','模拟考试','随堂测验']:
             self.assertIn(control,html)
+        context['editing_exam'] = None
+        create_html = env.get_template('admin_exams.html').render(**context)
+        self.assertIn('schedule_later', create_html)
+        self.assertIn('data-single-paper', create_html)
+        self.assertNotIn('value="retake"', create_html)
         batch = dict(id=7,name='default',start_time=None,end_time=None,status='active',student_count=1)
-        from services.exam_batch_service import EXAM_STUDENT_STATUS_LABELS
         context = dict(exam=exam,batches=[batch],selected_batch=batch,selected_batch_id=7,total_students=1,
+                       exam_types=EXAM_TYPES,schedule_labels=schedule_labels,schedule_status='unscheduled',question_plan=[],
                        total_problems=2,status_counts={key:0 for key in EXAM_STUDENT_STATUS_LABELS},
                        status_labels=EXAM_STUDENT_STATUS_LABELS,selected_status='',selected_class_name='',
                        selected_major='',selected_course='',batch_class_options=[],batch_major_options=[],
                        batch_course_options=[],class_options=['A'],major_options=['P'],course_options=['C'],students=[])
         html = env.get_template('admin_exam_detail.html').render(**context)
         self.assertIn('admin.admin_update_exam_batch',html)
+        self.assertIn('offcanvas-end exam-batch-drawer',html)
+        self.assertIn('confirm_time_change',html)
         self.assertIn('已移出名单',html)
+
+    def test_create_and_edit_exam_before_scheduling_first_batch(self):
+        response = self.client.post('/admin/exams/create', data={
+            'name': 'mock exam', 'paper_id': '10', 'question_count': '2',
+            'exam_type': 'mock', 'schedule_later': '1',
+        })
+        row = self.db.execute("SELECT id, exam_type FROM exams WHERE name='mock exam'").fetchone()
+        self.assertIsNotNone(row)
+        self.assertEqual(row['exam_type'], 'mock')
+        exam_id = row['id']
+        self.assertTrue(response.location.endswith(f'/admin/exams/{exam_id}'))
+        self.assertIsNone(self.db.execute('SELECT id FROM exam_batches WHERE exam_id=?', (exam_id,)).fetchone())
+        self.client.post(f'/admin/exams/{exam_id}/update', data={
+            'name': 'quiz', 'paper_id': '10', 'question_count': '2',
+            'exam_type': 'quiz', 'settings_only': '1',
+        })
+        self.assertEqual(self.db.execute('SELECT exam_type FROM exams WHERE id=?', (exam_id,)).fetchone()[0], 'quiz')
+        self.client.post(f'/admin/exams/{exam_id}/batches/create', data={
+            'batch_name': 'first', 'assign_type': 'class', 'assign_value': 'A',
+            'start_time': '2026-12-12T14:00', 'end_time': '2026-12-12T15:30',
+        })
+        self.assertEqual(self.db.execute('SELECT COUNT(*) FROM exam_batch_students WHERE exam_id=?', (exam_id,)).fetchone()[0], 2)
 
     def test_cross_batch_conflict_rolls_back_entire_edit(self):
         self.db.execute('INSERT INTO exam_batch_students VALUES(9,8,3,1)')

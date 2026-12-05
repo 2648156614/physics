@@ -3,79 +3,34 @@
 {% set filter_batch_id = 'all' if all_batches else selected_batch_id %}
 {% extends "base.html" %}
 
-{% block title %}{{ exam.name }} - 考试数据{% endblock %}
+{% block title %}{{ exam.name }} - 考试详情{% endblock %}
+{% block body_class %}exam-admin-page exam-admin-detail{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/exam-admin.css') }}">{% endblock %}
 
 {% block content %}
-<style>
-.exam-summary-grid {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(120px, 1fr));
-    gap: 12px;
-}
-.summary-item {
-    border-left: 3px solid #0d6efd;
-    padding: 8px 12px;
-    background: #f8f9fa;
-}
-.batch-tabs {
-    display: flex;
-    gap: 8px;
-    overflow-x: auto;
-    padding-bottom: 4px;
-}
-.batch-tab { white-space: nowrap; }
-.status-filters {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-}
-.student-filter-bar {
-    background: #f8f9fa;
-    border: 1px solid #dee2e6;
-    padding: 12px;
-}
-.student-table-scroll {
-    max-height: min(58vh, 620px);
-    overflow: auto;
-    border: 1px solid #dee2e6;
-}
-.student-table-scroll .student-table {
-    min-width: 940px;
-}
-.student-table-scroll .student-table thead th {
-    position: sticky;
-    top: 0;
-    z-index: 2;
-    background: #f8f9fa;
-    box-shadow: inset 0 -1px 0 #dee2e6;
-}
-.assign-checkbox-list {
-    max-height: 190px;
-    overflow-y: auto;
-}
-@media (max-width: 767.98px) {
-    .exam-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .student-table-scroll { max-height: 52vh; }
-}
-</style>
 
-<div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4">
+<header class="exam-page-heading exam-detail-heading">
     <div>
         <a href="{{ url_for('admin.admin_exams') }}" class="text-decoration-none small">
-            <i class="bi bi-arrow-left"></i> 返回考试列表
+            考试管理 <span aria-hidden="true">/</span> 考试详情
         </a>
-        <h2 class="mt-2 mb-1">{{ exam.name }}</h2>
-        <div class="text-muted">{{ exam.paper_name }} · 每人 {{ total_problems }} 题 · {{ '补考' if exam.exam_type == 'retake' else '正式考试' }}</div>
+        <div class="d-flex align-items-center flex-wrap gap-2 mt-2">
+            <h1>{{ exam.name }}</h1>
+            <span class="exam-status exam-status--{{ schedule_status }}">{{ schedule_labels[schedule_status] }}</span>
+        </div>
+        <p class="text-muted small mb-0 mt-2">{{ exam_types.get(exam.exam_type, '正式考试') }} · {{ exam.paper_name }} · 每人 {{ total_problems }} 题
+            {% if question_plan %}（必考 {% set totals = namespace(mandatory=0) %}{% for rule in question_plan %}{% set totals.mandatory = totals.mandatory + rule.mandatory_ids|length %}{% endfor %}{{ totals.mandatory }} 题 + 随机 {{ question_plan|sum(attribute='random_count') }} 题）{% endif %}
+        </p>
     </div>
     <div class="d-flex flex-wrap gap-2">
         <a class="btn btn-outline-dark" href="{{ url_for('admin_all_problems_stats', exam_id=exam.id) }}">
             <i class="bi bi-bar-chart"></i> 所有答题数据
         </a>
-        <a class="btn btn-outline-success" href="{{ url_for('admin.admin_export_all_student_analytics', exam_id=exam.id) }}">
+        <a class="btn btn-outline-primary" href="{{ url_for('admin.admin_export_all_student_analytics', exam_id=exam.id) }}">
             <i class="bi bi-download"></i> 导出全部批次成绩
         </a>
         {% if selected_batch %}
-        <a class="btn btn-outline-success" href="{{ url_for('admin.admin_export_all_student_analytics', exam_id=exam.id, batch_id=selected_batch.id) }}">
+        <a class="btn btn-outline-primary" href="{{ url_for('admin.admin_export_all_student_analytics', exam_id=exam.id, batch_id=selected_batch.id) }}">
             <i class="bi bi-download"></i> 导出当前批次成绩
         </a>
         {% endif %}
@@ -83,30 +38,28 @@
             <i class="bi bi-pencil"></i> 编辑考试
         </a>{% else %}<span class="badge bg-secondary align-self-center">考试已归档，只读</span>{% endif %}
     </div>
-</div>
+</header>
 
-<section class="border-top border-bottom py-3 mb-4">
-    <div class="exam-summary-grid">
+<section class="exam-summary-grid mb-3" aria-label="交卷概况">
         <div class="summary-item"><div class="text-muted small">批次名单人数（含历史）</div><strong>{{ total_students }}</strong></div>
         <div class="summary-item"><div class="text-muted small">已交卷</div><strong class="text-success">{{ status_counts.completed + status_counts.grading_pending }}</strong></div>
         <div class="summary-item"><div class="text-muted small">答题中</div><strong class="text-primary">{{ status_counts.in_progress }}</strong></div>
         <div class="summary-item"><div class="text-muted small">已结束（未记录交卷）</div><strong>{{ status_counts.ended_incomplete }}</strong></div>
         <div class="summary-item"><div class="text-muted small">缺考</div><strong class="text-danger">{{ status_counts.absent }}</strong></div>
-    </div>
 </section>
 
-<section class="mb-4">
+<section class="exam-batches mb-3" aria-label="考试批次">
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
         <h4 class="mb-0">考试批次</h4>
-        {% if exam.status != 'archived' %}<button class="btn btn-primary" type="button" data-bs-toggle="collapse" data-bs-target="#new-batch-form">
+        {% if exam.status != 'archived' %}<button class="btn btn-primary" type="button" data-bs-toggle="offcanvas" data-bs-target="#new-batch-form" aria-controls="new-batch-form">
             <i class="bi bi-plus-lg"></i> 添加批次
         </button>{% endif %}
     </div>
 
     <div class="batch-tabs mb-3">
-        <a class="btn batch-tab {{ 'btn-primary' if all_batches else 'btn-outline-secondary' }}" href="{{ url_for('admin.admin_exam_detail', exam_id=exam.id, batch_id='all') }}">全部批次</a>
+        <a class="batch-tab {{ 'is-current' if all_batches else '' }}" href="{{ url_for('admin.admin_exam_detail', exam_id=exam.id, batch_id='all') }}">全部批次</a>
         {% for batch in batches %}
-        <a class="btn batch-tab {{ 'btn-primary' if batch.id == selected_batch_id else 'btn-outline-secondary' }}"
+        <a class="batch-tab {{ 'is-current' if batch.id == selected_batch_id else '' }}"
            href="{{ url_for('admin.admin_exam_detail', exam_id=exam.id, batch_id=batch.id) }}">
             {{ batch.name }} · {{ batch.student_count }}人{% if batch.status == 'archived' %} · 已归档{% endif %}
         </a>
@@ -115,8 +68,9 @@
         {% endfor %}
     </div>
 
-    {% if exam.status != 'archived' %}<div class="collapse border-top pt-3" id="new-batch-form">
-        <form method="post" action="{{ url_for('admin.admin_create_exam_batch', exam_id=exam.id) }}" enctype="multipart/form-data" class="row g-3" data-roster-preview="create_batch" data-exam-id="{{ exam.id }}">
+    {% if exam.status != 'archived' %}<aside class="offcanvas offcanvas-end exam-batch-drawer" tabindex="-1" id="new-batch-form" aria-labelledby="new-batch-title">
+        <div class="offcanvas-header"><h2 class="offcanvas-title" id="new-batch-title">添加批次</h2><button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="关闭"></button></div>
+        <div class="offcanvas-body"><form method="post" action="{{ url_for('admin.admin_create_exam_batch', exam_id=exam.id) }}" enctype="multipart/form-data" class="row g-3 exam-batch-create" data-roster-preview="create_batch" data-exam-id="{{ exam.id }}">
             <div class="col-md-4">
                 <label class="form-label">批次名称</label>
                 <input class="form-control" name="batch_name" required placeholder="例如：机电二班下午场">
@@ -156,29 +110,30 @@
                 <label class="form-label">学生名单</label>
                 <input class="form-control" type="file" name="student_file" id="batch-student-file" accept=".xlsx">
             </div>
-            <div class="col-12">
-                <button class="btn btn-primary" type="submit"><i class="bi bi-check2"></i> 创建批次</button>
+            <div class="col-12 exam-editor-actions">
+                <button class="btn btn-outline-secondary" type="button" data-bs-dismiss="offcanvas">取消</button>
+                <button class="btn btn-primary" type="submit">创建批次</button>
             </div>
-        </form>
-    </div>{% endif %}
+        </form></div>
+    </aside>{% endif %}
 </section>
 
 {% if selected_batch or all_batches %}
-<section class="border-top pt-4">
-    <div class="d-flex flex-wrap justify-content-between gap-3 mb-3">
+<section class="exam-admin-panel exam-student-panel">
+    <div class="exam-batch-overview d-flex flex-wrap justify-content-between gap-3 mb-3">
         <div>
             <h4 class="mb-1">{{ '全部批次学生' if all_batches else selected_batch.name }}</h4>
             <div class="text-muted small">
                 {% if all_batches %}可跨批次筛选并标记本场考试的学生{% else %}
                 {{ selected_batch.start_time.strftime('%Y-%m-%d %H:%M') if selected_batch.start_time else '不限开始时间' }}
                 至
-                {{ selected_batch.end_time.strftime('%Y-%m-%d %H:%M') if selected_batch.end_time else '不限结束时间' }}
+                {{ selected_batch.end_time.strftime('%Y-%m-%d %H:%M') if selected_batch.end_time else '不限结束时间' }} · {{ selected_batch.student_count }} 人
                 {% endif %}
             </div>
         </div>
         <div class="d-flex flex-wrap gap-2">
             {% if selected_batch and exam.status != 'archived' and selected_batch.status == 'active' %}
-            <button class="btn btn-outline-primary" type="button" data-bs-toggle="collapse" data-bs-target="#edit-batch-form">调整时间与名单</button>
+            <button class="btn btn-outline-primary" type="button" data-bs-toggle="collapse" data-bs-target="#edit-batch-form">编辑安排</button>
             <form method="post" action="{{ url_for('admin.admin_extend_exam_batch', exam_id=exam.id, batch_id=selected_batch.id) }}" class="d-flex gap-2">
                 <input class="form-control" type="datetime-local" name="end_time" required aria-label="新的结束时间">
                 <button class="btn btn-outline-primary text-nowrap" type="submit">延长时间</button>
@@ -239,6 +194,7 @@
     </div>
     {% endif %}
 
+    <h2 class="exam-student-title">学生答题情况</h2>
     <div class="status-filters mb-3">
         <a class="btn btn-sm {{ 'btn-dark' if not selected_status else 'btn-outline-dark' }}" href="{{ url_for('admin.admin_exam_detail', exam_id=exam.id, batch_id=filter_batch_id, student_id=selected_student_id, class_name=selected_class_name, major=selected_major, course=selected_course) }}">全部 {{ total_students }}</a>
         {% for status, label in status_labels.items() %}
@@ -250,8 +206,8 @@
         <input type="hidden" name="batch_id" value="{{ filter_batch_id }}">
         {% if selected_status %}<input type="hidden" name="status" value="{{ selected_status }}">{% endif %}
         <div class="col-12 col-md-3">
-            <label class="form-label small mb-1" for="student-id-filter">学号</label>
-            <input class="form-control" id="student-id-filter" name="student_id" value="{{ selected_student_id }}" placeholder="完整或部分学号" autocomplete="off">
+            <label class="form-label small mb-1" for="student-id-filter">学号或姓名</label>
+            <input class="form-control" id="student-id-filter" name="student_id" value="{{ selected_student_id }}" placeholder="输入学号或姓名" autocomplete="off">
         </div>
         <div class="col-md-3">
             <label class="form-label small mb-1" for="student-class-filter">班级</label>
@@ -286,7 +242,7 @@
     </div>
 
     <div class="student-table-scroll">
-        <table class="table table-hover align-middle mb-0 student-table">
+        <table class="table table-hover align-middle mb-0 student-table exam-admin-table">
             <thead>
                 <tr><th>学号</th><th>姓名</th><th>班级</th><th>专业</th><th>课程号</th>{% if all_batches %}<th>所属批次</th>{% endif %}<th>状态</th><th>已作答题数</th><th>已答对题数</th><th>正确率（已判分）</th><th>最后作答</th><th>作弊标记</th><th>操作</th></tr>
             </thead>
@@ -310,12 +266,14 @@
                         <span class="d-block small text-truncate" style="max-width:160px" title="{{ student.cheating_note }}">{{ student.cheating_note }}</span>
                         {% else %}<span class="text-muted">-</span>{% endif %}
                     </td>
-                    <td><button type="button" class="btn btn-sm btn-outline-danger" data-bs-toggle="modal" data-bs-target="#examStudentFlagModal"
+                    <td><div class="exam-row-actions">
+                        <a class="btn btn-sm btn-outline-primary text-nowrap" href="{{ url_for('admin_student_details', user_id=student.id, exam_id=exam.id, batch_id=student.batch_id|default(selected_batch_id)) }}">查看详情</a>
+                        <button type="button" class="btn btn-sm btn-outline-secondary text-nowrap" data-bs-toggle="modal" data-bs-target="#examStudentFlagModal"
                         data-flag-url="{{ url_for('admin.admin_flag_exam_student', exam_id=exam.id, user_id=student.id) }}"
                         data-batch-id="{{ student.batch_id|default(selected_batch_id) }}"
                         data-student-label="{{ student.username }} {{ student.name or '' }}"
                         data-flagged="{{ '1' if student.cheating_flag|default(false) else '0' }}"
-                        data-note="{{ student.cheating_note|default('') }}">{{ '修改标记' if student.cheating_flag|default(false) else '标记' }}</button></td>
+                        data-note="{{ student.cheating_note|default('') }}">{{ '修改标记' if student.cheating_flag|default(false) else '标记' }}</button></div></td>
                 </tr>
                 {% else %}
                 <tr><td colspan="{{ 13 if all_batches else 12 }}" class="text-center text-muted py-4">当前筛选条件下没有学生</td></tr>
@@ -343,6 +301,8 @@
         <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">取消</button><button type="submit" class="btn btn-danger">保存标记</button></div>
     </form></div>
 </div>
+{% else %}
+<section class="exam-admin-panel py-4 px-3 text-center text-muted">尚未安排考试批次。添加批次后，可在这里查看学生名单和答题进度。</section>
 {% endif %}
 
 <script>
@@ -407,4 +367,7 @@ document.addEventListener('DOMContentLoaded', function () {
 </script>
 {% endblock %}
 
-{% block scripts %}<script src="{{ url_for('static', filename='js/exam-roster-preview.js') }}"></script>{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/exam-roster-preview.js') }}"></script>
+<script src="{{ url_for('static', filename='js/exam-admin.js') }}"></script>
+{% endblock %}
