@@ -199,6 +199,28 @@ class SharedSettingsTests(unittest.TestCase):
         self.assertEqual(self.client.post('/admin/seb/settings', data={'config_key':'b'*64}).status_code, 403)
         self.assertIsNone(load_settings(self.deps['get_db_connection'])['seb_config_key'])
 
+    def test_inline_save_returns_json_and_preserves_existing_key_on_invalid_input(self):
+        headers = {'Accept': 'application/json'}
+        endpoint = '/admin/seb/settings'
+        data = {'config_key': 'b'*64}
+        saved = self.client.post(endpoint, data=data, headers=headers)
+        self.assertEqual(saved.status_code, 200)
+        self.assertTrue(saved.get_json()['success'])
+        self.assertNotIn('Location', saved.headers)
+        self.assertNotIn(data['config_key'], saved.get_data(as_text=True))
+
+        rejected = self.client.post(endpoint, data={'config_key': 'invalid'}, headers=headers)
+        self.assertEqual(rejected.status_code, 400)
+        self.assertFalse(rejected.get_json()['success'])
+        self.assertEqual(load_settings(self.deps['get_db_connection'])['seb_config_key'], data['config_key'])
+
+        with self.client.session_transaction() as state:
+            state['username'] = 'student'
+        forbidden = self.client.post(endpoint, data={'config_key': 'c'*64}, headers=headers)
+        self.assertEqual(forbidden.status_code, 403)
+        self.assertFalse(forbidden.get_json()['success'])
+        self.assertEqual(load_settings(self.deps['get_db_connection'])['seb_config_key'], data['config_key'])
+
     def test_admin_setting_persists_and_shared_exam_can_be_created(self):
         self.assertEqual(self.client.post('/admin/seb/settings', data={'config_key':'b'*64}).status_code, 302)
         self.assertEqual(load_settings(self.deps['get_db_connection'])['seb_config_key'], 'b'*64)

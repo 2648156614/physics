@@ -43,7 +43,7 @@
                 <p class="form-text mb-0">随考试表单一起保存。</p>
             </section>
             <details class="border-top mt-3 pt-3" data-shared-seb-form>
-                <summary class="fw-semibold">统一 SEB 配置{% if not shared_seb.seb_config_key %} · 尚未配置{% endif %}</summary>
+                <summary class="fw-semibold">统一 SEB 配置{% if not shared_seb.seb_config_key %}<span data-shared-seb-unconfigured> · 尚未配置</span>{% endif %}</summary>
                 <div class="pt-3">
                     <p>只需制作一次配置文件。以后新建考试、调整名单和时间或更新网站，都可以继续使用。</p>
                     <p class="mb-2">Start URL：<code class="user-select-all">{{ url_for('exam.seb_shared_start', _external=True) }}</code></p>
@@ -54,6 +54,7 @@
                         <div class="form-text">在 SEB 配置工具填写以上地址，启用 Config Key 请求校验，保存 .seb 文件后，将最终 Config Key 粘贴到这里。打开文件即可验证并登录，无须改成测试地址。</div>
                         <label class="form-check"><input class="form-check-input" type="checkbox" name="retire_previous">停用旧的统一配置（会影响仍使用旧文件的学生）</label>
                         <div><button class="btn btn-primary" type="submit">保存统一配置</button></div>
+                        <p class="small mb-0" data-shared-seb-feedback role="status" hidden></p>
                     </form>
                 </div>
             </details>
@@ -182,5 +183,5 @@
 
 {% block scripts %}
 <script src="{{ url_for('static', filename='js/exam-question-planner.js', v='2') }}"></script>
-<script src="{{ url_for('static', filename='js/exam-admin.js', v='3') }}"></script>
+<script src="{{ url_for('static', filename='js/exam-admin.js', v='4') }}"></script>
 {% endblock %}

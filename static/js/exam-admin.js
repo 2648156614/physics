@@ -2,9 +2,53 @@
     'use strict';
 
     const sharedSettings = document.getElementById('shared-seb-settings');
-    if (sharedSettings && location.hash === '#shared-seb-settings') {
-        sharedSettings.querySelector('[data-shared-seb-form]').open = true;
-        bootstrap.Dropdown.getOrCreateInstance(sharedSettings.querySelector('[data-bs-toggle="dropdown"]')).show();
+    if (sharedSettings) {
+        const section = sharedSettings.querySelector('[data-shared-seb-form]');
+        if (location.hash === '#shared-seb-settings') {
+            section.open = true;
+            bootstrap.Dropdown.getOrCreateInstance(sharedSettings.querySelector('[data-bs-toggle="dropdown"]')).show();
+        }
+        const form = section.querySelector('form');
+        const key = form.elements.config_key;
+        const retire = form.elements.retire_previous;
+        const submit = form.querySelector('button[type="submit"]');
+        const feedback = form.querySelector('[data-shared-seb-feedback]');
+
+        form.addEventListener('submit', async event => {
+            event.preventDefault();
+            if (submit.disabled) return;
+
+            const data = new FormData(form);
+            key.disabled = retire.disabled = submit.disabled = true;
+            feedback.hidden = false;
+            feedback.classList.remove('text-danger', 'text-success');
+            feedback.textContent = '正在保存…';
+            let success = false;
+            try {
+                const response = await fetch(form.action, {
+                    method: 'POST',
+                    headers: {Accept: 'application/json'},
+                    body: data
+                });
+                if (response.redirected) {
+                    feedback.textContent = '登录已失效。请在新标签页重新登录后重试。';
+                    return;
+                }
+                const result = await response.json();
+                success = response.ok && result.success === true;
+                feedback.textContent = result.message;
+                if (success) {
+                    key.value = key.value.trim().toLowerCase();
+                    retire.checked = false;
+                    section.querySelector('[data-shared-seb-unconfigured]')?.remove();
+                }
+            } catch {
+                feedback.textContent = '暂时无法确认保存结果，请重试。';
+            } finally {
+                feedback.classList.add(success ? 'text-success' : 'text-danger');
+                key.disabled = retire.disabled = submit.disabled = false;
+            }
+        });
     }
 
     const examRows = document.querySelector('[data-exam-rows]');

@@ -93,15 +93,25 @@ def create_admin_blueprint(deps):
     @bp.route('/admin/seb/settings', methods=['POST'])
     @login_required
     def update_shared_seb():
+        wants_json = request.accept_mimetypes.best == 'application/json'
         if session.get('username') != 'admin':
+            if wants_json:
+                return jsonify(success=False, message='权限不足'), 403
             return '权限不足', 403
         from services.seb_settings_service import save_settings
+        message = '统一 SEB 配置已保存。使用统一配置的考试自动生效。'
+        status = 200
         try:
             save_settings(get_db_connection, request.form.get('config_key'),
                           parse_checkbox(request.form.get('retire_previous')))
-            flash('统一 SEB 配置已保存。使用统一配置的考试自动生效。', 'success')
-        except (ValueError, RuntimeError) as err:
-            flash(str(err), 'danger')
+        except ValueError as err:
+            message, status = str(err), 400
+        except RuntimeError as err:
+            message, status = str(err), 503
+
+        if wants_json:
+            return jsonify(success=status == 200, message=message), status
+        flash(message, 'success' if status == 200 else 'danger')
         return redirect(url_for('admin.admin_exams'))
 
     @bp.route('/admin')
