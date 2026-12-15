@@ -226,8 +226,8 @@
             <div class="section-heading">
                 <div>
                     <span class="section-eyebrow"><i class="bi bi-3-circle"></i> 第三屏 · 知识点分布</span>
-                    <h3>知识点卡片渐显出现，快速识别优势与短板</h3>
-                    <p>根据题目名称自动归类知识点，并按完成率和尝试情况生成画像。</p>
+                    <h3>知识点首次表现与巩固建议</h3>
+                    <p>按已保存的主知识点分析。首次表现仅采用编号为1且小问记录完整的提交；每个题目版本分别计数。非考试范围仅分析未关联考试的历史提交。低于60%或存在未完成题时优先巩固，至少需要2题可确认的首次记录；这些是筛查规则，不是能力测定。</p>
                 </div>
             </div>
             <div class="knowledge-grid">
@@ -236,15 +236,15 @@
                     <div class="d-flex justify-content-between align-items-start gap-3 mb-3">
                         <div>
                             <div class="metric-label">{{ item.label }}</div>
-                            <div class="knowledge-rate">{{ '%.1f'|format(item.correct_rate) }}%</div>
+                            <div class="knowledge-rate">{{ ('%.1f'|format(item.correct_rate) ~ '%') if item.first_known else '—' }}</div>
                         </div>
-                        <span class="badge bg-light text-primary">{{ item.completed_templates }}/{{ item.attempted_templates or item.total_templates }} 已掌握</span>
+                        <span class="badge bg-light text-primary">{{ item.status }}</span>
                     </div>
                     <div class="progress mb-3">
                         <div class="progress-bar" role="progressbar" style="width: {{ item.correct_rate }}%;"></div>
                     </div>
-                    <div class="metric-note mb-1">尝试题目：{{ item.attempted_templates }}/{{ item.total_templates }}</div>
-                    <div class="metric-note">平均攻克轮次：{{ item.avg_attempts if item.avg_attempts is not none else '-' }}</div>
+                    <div class="metric-note mb-1">首次全对：{{ item.first_correct }}/{{ item.first_known }} 题 · 已尝试：{{ item.attempted_templates }}/{{ item.total_templates }} 题</div>
+                    <div class="metric-note">已答对 {{ item.completed_templates }} 题 · 尝试未通过 {{ item.unfinished }} 题 · 答对平均提交次数：{{ item.avg_attempts if item.avg_attempts is not none else '-' }}</div><div class="metric-note mt-2">{{ item.advice }}</div>
                 </article>
                 {% else %}
                 <article class="glass-panel knowledge-card" data-animate>

@@ -298,6 +298,7 @@ def create_question_blueprint(deps):
                 'answer_count': template.get('answer_count'),
                 'answer_units': template.get('answer_units'),
                 'generation_strategy': template.get('generation_strategy'),
+                'knowledge_point': template.get('knowledge_point'),
                 'difficulty': template.get('difficulty'),
                 'image_filename': image_filename,
                 'choice_images': choice_images,
@@ -441,8 +442,8 @@ def create_question_blueprint(deps):
                     """
                     INSERT INTO problem_templates
                     (template_name, problem_text, variables, solution_formula,
-                     answer_count, answer_units, difficulty, image_filename, paper_id, generation_strategy)
-                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                     answer_count, answer_units, difficulty, image_filename, paper_id, knowledge_point, generation_strategy)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                     """,
                     (
                         template_name,
@@ -454,6 +455,7 @@ def create_question_blueprint(deps):
                         item.get('difficulty') or 'medium',
                         final_image_filename,
                         paper_id,
+                        str(item.get('knowledge_point') or '')[:50],
                         (json.dumps(item['generation_strategy'], ensure_ascii=False)
                          if isinstance(item.get('generation_strategy'), dict) else item.get('generation_strategy'))
                     )
@@ -557,6 +559,54 @@ def create_question_blueprint(deps):
         )
     
     
+    @bp.route('/admin/knowledge-classification', methods=['GET', 'POST'])
+    @login_required(db_check=True)
+    def knowledge_classification():
+        from secrets import token_urlsafe, compare_digest
+        from services.knowledge_analysis import normalize_label
+        if session.get('username') != 'admin':
+            abort(403)
+        paper_id = request.args.get('paper_id', type=int)
+        if not paper_id:
+            abort(400)
+        session.setdefault('classification_token', token_urlsafe(32))
+        conn = get_db_connection()
+        cursor = conn.cursor(dictionary=True)
+        try:
+            if request.method == 'POST':
+                if not compare_digest(request.form.get('token', ''), session['classification_token']):
+                    abort(400)
+                template_id = request.form.get('template_id', type=int)
+                label = normalize_label(request.form.get('knowledge_point'))
+                cursor.execute('SELECT knowledge_point FROM problem_templates WHERE id=%s AND paper_id=%s FOR UPDATE',
+                               (template_id, paper_id))
+                previous = cursor.fetchone()
+                if previous is None:
+                    abort(404)
+                if (previous.get('knowledge_point') or '') != request.form.get('previous', ''):
+                    raise ValueError('分类已被其他操作修改，请刷新页面后重试。')
+                cursor.execute('UPDATE problem_templates SET knowledge_point=%s WHERE id=%s AND paper_id=%s',
+                               (label, template_id, paper_id))
+                conn.commit()
+                flash('分类已保存，题目版本和学生答案未改变。历史分析按新分类展示。', 'success')
+                return redirect(url_for('question.knowledge_classification', paper_id=paper_id))
+            cursor.execute('SELECT id, template_name, knowledge_point, status, version_number FROM problem_templates WHERE paper_id=%s ORDER BY id', (paper_id,))
+            templates = cursor.fetchall()
+            cursor.execute("SELECT DISTINCT knowledge_point FROM problem_templates WHERE knowledge_point LIKE %s ORDER BY knowledge_point", ('% / %',))
+            labels = [row['knowledge_point'] for row in cursor.fetchall()]
+            return render_template('admin_knowledge_classification.html', templates=templates,
+                                   labels=labels, paper_id=paper_id, token=session['classification_token'])
+        except ValueError as err:
+            conn.rollback()
+            flash(str(err), 'warning')
+            return redirect(url_for('question.knowledge_classification', paper_id=paper_id))
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            cursor.close()
+            conn.close()
+
     @bp.route('/admin/manage_problems')
     @login_required
     def admin_manage_problems():

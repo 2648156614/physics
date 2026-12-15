@@ -1,3 +1,4 @@
+from services.knowledge_analysis import build_knowledge_stats
 from flask import Blueprint, session
 
 
@@ -566,35 +567,12 @@ def create_student_blueprint(deps):
         if total:
             summary.append(f'共完成 {solved_count}/{total} 道题，整体完成率 {round(solved_count / total * 100, 1)}%。')
     
-        comparable = [item for item in knowledge_stats if item.get('attempted_templates')]
-        if comparable:
-            def normalized_avg_attempts(item, default_value):
-                value = item.get('avg_attempts')
-                return value if isinstance(value, (int, float)) else default_value
-    
-            best = max(
-                comparable,
-                key=lambda item: (
-                    item.get('correct_rate', 0),
-                    normalized_avg_attempts(item, 999) * -1,
-                ),
-            )
-            weakest = min(
-                comparable,
-                key=lambda item: (
-                    item.get('correct_rate', 0),
-                    -normalized_avg_attempts(item, 0),
-                ),
-            )
-            if best.get('label') == weakest.get('label'):
-                summary.append(f"当前题库主要集中在{best['label']}，该知识点正确率为 {best.get('correct_rate', 0):.1f}%。")
-            else:
-                summary.append(f"你在 {best['label']} 题上表现最好，正确率 {best.get('correct_rate', 0):.1f}%；{weakest['label']} 仍是当前薄弱点，正确率 {weakest.get('correct_rate', 0):.1f}%。")
-    
-        top_error = next((item for item in error_type_stats if item.get('error_type') and item.get('error_type') != '正确'), None)
-        if top_error and top_error.get('count'):
-            summary.append(f"最近错题主要集中在“{top_error['error_type']}”类型，共出现 {top_error['count']} 次，建议优先复盘对应步骤。")
-    
+        priorities = [item for item in knowledge_stats if item['status'] == '优先巩固']
+        if priorities:
+            summary.append('建议优先巩固：' + '、'.join(item['label'] for item in priorities[:3]) + '。')
+        else:
+            summary.append('请结合下方首次表现与覆盖题数判断；完成题目不等于已经掌握。')
+
         if not summary:
             summary.append('当前作答数据较少，继续完成更多题目后可生成更稳定的学习结论。')
     
@@ -696,12 +674,15 @@ def create_student_blueprint(deps):
                 total_problems = get_total_problem_count(selected_paper_id)
                 problem_template_filter, problem_template_params = build_enabled_paper_filter('t', selected_paper_id)
                 response_filter, response_params = build_enabled_paper_filter('ur', selected_paper_id)
+                response_filter += " AND ur.exam_id IS NULL"
                 problem_template_from = """
                     FROM problem_templates t
                     LEFT JOIN progress p ON t.id = p.template_id
                 """
                 problem_template_filter = (
-                    f"WHERE COALESCE(t.status, 'active') = 'active' {problem_template_filter}"
+                    f"WHERE (COALESCE(t.status, 'active') = 'active' OR EXISTS ("
+                    f"SELECT 1 FROM user_responses old_response WHERE old_response.template_id=t.id "
+                    f"AND old_response.user_id={int(user_id)} AND old_response.exam_id IS NULL)) {problem_template_filter}"
                 )
                 problem_display_select = ""
                 problem_order = "t.id"
@@ -735,7 +716,7 @@ def create_student_blueprint(deps):
                 )
                 SELECT
                     t.id AS template_id,
-                    t.template_name,
+                    t.template_name, t.knowledge_point, t.answer_count,
                     COALESCE(p.total_attempts, 0) AS total_attempts,
                     COALESCE(p.correct_attempts, 0) AS correct_attempts,
                     COALESCE(p.total_time_spent, 0) AS total_time_spent,
@@ -804,37 +785,23 @@ def create_student_blueprint(deps):
                     'completed': bool(stat.get('is_completed'))
                 })
     
-            knowledge_map = {}
-            for stat in problem_stats:
-                label = stat['knowledge_label']
-                bucket = knowledge_map.setdefault(label, {
-                    'label': label,
-                    'total_templates': 0,
-                    'attempted_templates': 0,
-                    'completed_templates': 0,
-                    'total_attempts': 0,
-                    'sum_attempts_to_correct': 0,
-                    'attempts_to_correct_count': 0,
-                })
-                bucket['total_templates'] += 1
-                if (stat.get('total_attempts') or 0) > 0:
-                    bucket['attempted_templates'] += 1
-                if stat.get('is_completed'):
-                    bucket['completed_templates'] += 1
-                bucket['total_attempts'] += stat.get('total_attempts') or 0
-                if stat.get('attempts_to_correct'):
-                    bucket['sum_attempts_to_correct'] += stat['attempts_to_correct']
-                    bucket['attempts_to_correct_count'] += 1
-    
-            knowledge_stats = []
-            for item in knowledge_map.values():
-                attempted = item['attempted_templates']
-                completed = item['completed_templates']
-                item['correct_rate'] = round((completed / attempted) * 100, 1) if attempted else 0
-                item['avg_attempts'] = round(item['sum_attempts_to_correct'] / item['attempts_to_correct_count'], 1) if item['attempts_to_correct_count'] else None
-                knowledge_stats.append(item)
-            knowledge_stats.sort(key=lambda item: (-item['correct_rate'], -item['completed_templates'], item['label']))
-    
+            # Keep attempts separated across exams, including unassigned historical data.
+            cursor.execute(f"""
+                SELECT ur.template_id, ur.exam_id, ur.batch_id, ur.attempt_count,
+                       COUNT(*) AS answer_rows, COUNT(DISTINCT ur.answer_index) AS distinct_answers,
+                       MIN(ur.answer_index) AS min_index, MAX(ur.answer_index) AS max_index,
+                       SUM(CASE WHEN ur.is_correct THEN 1 ELSE 0 END) AS correct_answers
+                FROM user_responses ur
+                WHERE ur.user_id = %s {response_filter}
+                GROUP BY ur.template_id, ur.exam_id, ur.batch_id, ur.attempt_count
+            """, [user_id] + response_params)
+            evidence = cursor.fetchall()
+            # Without an exam selection, use only legacy (no exam_id) submissions.
+            if not selected_exam_id:
+                evidence = [row for row in evidence if row.get('exam_id') is None]
+            knowledge_stats = build_knowledge_stats(problem_stats, evidence)
+            completed_problems_count = sum(bool(stat.get("is_completed")) for stat in problem_stats)
+
             cursor.execute(f"""
                 SELECT COALESCE(NULLIF(TRIM(error_type), ''), '未知') AS error_type, COUNT(*) AS count
                 FROM user_responses ur
