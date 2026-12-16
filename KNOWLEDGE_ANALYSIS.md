@@ -26,3 +26,25 @@ curl -fsS http://127.0.0.1/health
 ```
 
 核对 health.version 与合并后提交号。校园服务器先核实项目目录。发布前保留数据库备份和旧版本回退点。本次没有改表，不重写旧答题记录。
+
+## 校园现有集群（已部署 frontend-5abb3d9）
+2026-12-16已将origin/main 5abb3d9合入学情分支，保留新版前端。使用独立的 update_knowledge.py 发布器，从当前运行镜像离线构建，完整包含 routes/services/templates/static，使用独立 knowledge-release.json 回退记录。沿用现有前端发布器的SQL备份、考试时间窗拦截、健康检查和失败回退；额外核对所有应用节点的6个学情文件哈希。会重建应用节点及Nginx，不在考试期间执行；MySQL/Redis不重启。
+
+在校园 Linux 终端执行（不切换源码工作目录的分支，不处理未跟踪备份）：
+
+```sh
+cd /home/ncst/physics_project &&
+git fetch origin codex/knowledge-analysis &&
+git show origin/codex/knowledge-analysis:deploy/production/update_knowledge.py > deploy/production/update_knowledge.py &&
+sudo python3 deploy/production/update_knowledge.py apply origin/codex/knowledge-analysis &&
+sudo python3 deploy/production/manage.py status
+```
+
+失败会自动回退应用配置；如需手动回退本次发布：
+
+```sh
+cd /home/ncst/physics_project
+sudo python3 deploy/production/update_knowledge.py rollback
+```
+
+本次会从Git归档构建指定版本，因此宿主机git log仍可保持5abb3d9。以发布成功输出、集群镜像及health.version为准。
