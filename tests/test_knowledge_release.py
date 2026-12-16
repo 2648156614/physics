@@ -26,3 +26,19 @@ class KnowledgeReleaseTests(unittest.TestCase):
         self.assertIn('services/knowledge_analysis.py',check)
         frontend.run.side_effect=RuntimeError('mismatch')
         with self.assertRaises(RuntimeError): frontend.verify_config(current)
+
+    def test_exam_detail_has_independent_rollback_and_checks_all_nodes(self):
+        frontend=SimpleNamespace(RUNTIME=Path('/runtime'),verify_config=Mock(),
+            git=Mock(return_value=SimpleNamespace(stdout=b'source bytes')),
+            APPS=('grader','web1','web2','web3','web4'),run=Mock())
+        spec=importlib.util.spec_from_file_location('detail_release',Path(__file__).parents[1]/'deploy/production/update_exam_detail.py')
+        module=importlib.util.module_from_spec(spec)
+        with patch.dict(sys.modules,update_frontend=frontend): spec.loader.exec_module(module)
+        self.assertEqual(frontend.RELEASE,Path('/runtime/exam-detail-release.json'))
+        module.install_verification('abcdef1234567890')
+        frontend.verify_config({'services':{'grader':{'environment':{'APP_VERSION':'abcdef123456'}}}})
+        self.assertEqual(frontend.run.call_count,5)
+        check=frontend.run.call_args.args[0][-1]
+        compile(check,'<container-check>','exec')
+        self.assertIn('routes/admin.py',check)
+        self.assertIn('templates/admin_exam_detail.html',check)

@@ -237,9 +237,16 @@
 
     <div class="d-flex justify-content-between align-items-center mb-2 small text-muted">
         <span>筛选结果</span>
-        <span>共 {{ students|length }} 人</span>
+        <span>共 {{ filtered_total|default(students|length) }} 人</span>
     </div>
 
+    {% if page_count|default(1) > 1 %}
+    <nav class="d-flex flex-wrap align-items-center gap-3 mb-3" aria-label="学生名单分页">
+        {% if previous_page_url %}<a class="btn btn-sm btn-outline-primary" href="{{ previous_page_url }}">上一页</a>{% endif %}
+        <span class="small text-muted">第 {{ page }} / {{ page_count }} 页，每页 50 人</span>
+        {% if next_page_url %}<a class="btn btn-sm btn-outline-primary" href="{{ next_page_url }}">下一页</a>{% endif %}
+    </nav>
+    {% endif %}
     <div class="student-table-scroll">
         <table class="table table-hover align-middle mb-0 student-table exam-admin-table">
             <thead>
@@ -288,6 +295,7 @@
             <p id="exam-flag-student-label" class="fw-semibold"></p>
             <input type="hidden" name="csrf_token" value="{{ exam_flag_csrf|default('') }}">
             <input type="hidden" name="batch_id" value="" id="exam-flag-batch-id">
+            <input type="hidden" name="page" value="{{ page|default(1) }}">
             <input type="hidden" name="return_scope" value="{{ 'all' if all_batches else 'batch' }}">
             {% for key, value in [('student_id', selected_student_id), ('major', selected_major), ('course', selected_course), ('class_name', selected_class_name), ('status', selected_status)] %}
             <input type="hidden" name="{{ key }}" value="{{ value }}">
