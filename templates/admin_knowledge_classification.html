@@ -7,7 +7,7 @@
 <p class="text-muted">填写“章节 / 知识点”，例如“电磁学 / 动生电动势”。可选择已有分类。旧的粗分类需人工确认。每次只修改指定题目版本，历史分析会按新分类重新展示。</p>
 <datalist id="knowledge-labels">{% for label in labels %}<option value="{{ label }}">{% endfor %}</datalist>
 {% for t in templates %}
-<form method="post" class="card card-body mb-2">
+<form id="template-{{ t.id }}" method="post" class="card card-body mb-2">
 <input type="hidden" name="token" value="{{ token }}">
 <input type="hidden" name="template_id" value="{{ t.id }}">
 <input type="hidden" name="previous" value="{{ t.knowledge_point or '' }}">

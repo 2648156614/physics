@@ -42,3 +42,16 @@ class KnowledgeReleaseTests(unittest.TestCase):
         compile(check,'<container-check>','exec')
         self.assertIn('routes/admin.py',check)
         self.assertIn('templates/admin_exam_detail.html',check)
+
+    def test_knowledge_view_uses_its_own_rollback_record_and_includes_partial(self):
+        frontend=SimpleNamespace(RUNTIME=Path('/runtime'),verify_config=Mock(),
+            git=Mock(return_value=SimpleNamespace(stdout=b'source bytes')),
+            APPS=('grader','web1','web2','web3','web4'),run=Mock())
+        spec=importlib.util.spec_from_file_location('knowledge_view_release',Path(__file__).parents[1]/'deploy/production/update_knowledge_view.py')
+        module=importlib.util.module_from_spec(spec)
+        with patch.dict(sys.modules,update_frontend=frontend): spec.loader.exec_module(module)
+        self.assertEqual(frontend.RELEASE,Path('/runtime/knowledge-view-release.json'))
+        module.install_verification('abcdef1234567890')
+        frontend.verify_config({'services':{'grader':{'environment':{'APP_VERSION':'abcdef123456'}}}})
+        self.assertEqual(frontend.run.call_count,5)
+        self.assertIn('templates/_knowledge_overview.html',frontend.run.call_args.args[0][-1])

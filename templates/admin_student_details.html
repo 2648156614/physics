@@ -112,6 +112,7 @@
     .student-story-page .progress-bar { border-radius:999px; background: linear-gradient(90deg, #2563eb, #14b8a6); }
     .student-story-page .error-card.emphasis { border: 1px solid rgba(239, 68, 68, .18); box-shadow: 0 18px 44px rgba(239, 68, 68, .12); }
     .student-story-page .error-count { font-size: 2rem; font-weight: 800; color: var(--danger); }
+    .student-story-page .details-table tr:target { background:#eff6ff; }
     .student-story-page .details-table table { margin:0; white-space:nowrap; }
     .student-story-page .details-table thead th { position:sticky; top:0; background:#f8fafc; z-index:1; }
     .student-story-page .details-table { max-height: 480px; overflow:auto; border-radius: 20px; border:1px solid rgba(148,163,184,.18); }
@@ -223,36 +224,7 @@
 
     <section class="screen story-screen" id="screen-knowledge">
         <div class="screen-inner glass-panel">
-            <div class="section-heading">
-                <div>
-                    <span class="section-eyebrow"><i class="bi bi-3-circle"></i> 第三屏 · 知识点分布</span>
-                    <h3>知识点首次表现与巩固建议</h3>
-                    <p>按已保存的主知识点分析。首次表现仅采用编号为1且小问记录完整的提交；每个题目版本分别计数。非考试范围仅分析未关联考试的历史提交。低于60%或存在未完成题时优先巩固，至少需要2题可确认的首次记录；这些是筛查规则，不是能力测定。</p>
-                </div>
-            </div>
-            <div class="knowledge-grid">
-                {% for item in knowledge_stats %}
-                <article class="glass-panel knowledge-card" data-animate>
-                    <div class="d-flex justify-content-between align-items-start gap-3 mb-3">
-                        <div>
-                            <div class="metric-label">{{ item.label }}</div>
-                            <div class="knowledge-rate">{{ ('%.1f'|format(item.correct_rate) ~ '%') if item.first_known else '—' }}</div>
-                        </div>
-                        <span class="badge bg-light text-primary">{{ item.status }}</span>
-                    </div>
-                    <div class="progress mb-3">
-                        <div class="progress-bar" role="progressbar" style="width: {{ item.correct_rate }}%;"></div>
-                    </div>
-                    <div class="metric-note mb-1">首次全对：{{ item.first_correct }}/{{ item.first_known }} 题 · 已尝试：{{ item.attempted_templates }}/{{ item.total_templates }} 题</div>
-                    <div class="metric-note">已答对 {{ item.completed_templates }} 题 · 尝试未通过 {{ item.unfinished }} 题 · 答对平均提交次数：{{ item.avg_attempts if item.avg_attempts is not none else '-' }}</div><div class="metric-note mt-2">{{ item.advice }}</div>
-                </article>
-                {% else %}
-                <article class="glass-panel knowledge-card" data-animate>
-                    <div class="metric-label">暂无知识点数据</div>
-                    <div class="metric-note mt-2">{{ '当前还没有形成可分析的知识点分布。' if self_view else '学生尚未形成可分析的知识点分布。' }}</div>
-                </article>
-                {% endfor %}
-            </div>
+            {% include '_knowledge_overview.html' %}
         </div>
     </section>
 
@@ -332,13 +304,15 @@
                         </thead>
                         <tbody>
                             {% for stat in problem_stats %}
-                            <tr>
+                            <tr id="problem-record-{{ stat.template_id }}">
                                 <td>{{ stat.display_number or get_display_number(stat.template_id, selected_paper_id) }}</td>
                                 <td>{{ stat.template_name }}</td>
                                 <td><span class="badge bg-light text-primary">{{ stat.knowledge_label }}</span></td>
                                 <td>
                                     {% if stat.is_completed and stat.is_completed > 0 %}
                                     <span class="badge bg-success">已答对</span>
+                                    {% elif not stat.total_attempts %}
+                                    <span class="badge bg-secondary">未作答</span>
                                     {% else %}
                                     <span class="badge bg-warning text-dark">未答对</span>
                                     {% endif %}

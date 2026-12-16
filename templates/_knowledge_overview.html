@@ -1,0 +1,86 @@
+<style>
+.knowledge-report h3 { margin:0 0 1rem; }
+.knowledge-report .review-summary { padding:1rem 1.2rem; border-left:3px solid #2563eb; background:#f8fafc; margin-bottom:1.25rem; }
+.knowledge-report .review-summary p { margin:0 0 .45rem; line-height:1.7; }
+.knowledge-report .review-summary p:last-child { margin-bottom:0; }
+.knowledge-report .knowledge-table { width:100%; border-collapse:collapse; table-layout:fixed; font-size:.95rem; }
+.knowledge-report .knowledge-table th { color:#475569; background:#f8fafc; text-align:left; }
+.knowledge-report .knowledge-table th,.knowledge-report .knowledge-table td { padding:1rem .8rem; border-bottom:1px solid #e2e8f0; vertical-align:top; overflow-wrap:anywhere; }
+.knowledge-report .knowledge-table th:nth-child(1) { width:29%; }
+.knowledge-report .knowledge-table th:nth-child(2) { width:19%; }
+.knowledge-report .knowledge-table th:nth-child(3) { width:24%; }
+.knowledge-report .evidence,.knowledge-report .completion-detail { display:block; color:#64748b; font-size:.85rem; margin-top:.35rem; }
+.knowledge-report summary { cursor:pointer; color:#2563eb; }
+.knowledge-report .knowledge-questions { margin-top:.7rem; font-size:.85rem; }
+.knowledge-report ul { padding-left:1.2rem; margin:.6rem 0; }
+.knowledge-report li { padding:.35rem 0; line-height:1.65; }
+.knowledge-report .unknown-questions { margin-top:1.4rem; padding:1rem; border:1px solid #e2e8f0; border-radius:8px; }
+.knowledge-report .statistics-help { margin-top:1.25rem; color:#64748b; font-size:.85rem; }
+.knowledge-report .statistics-help p { margin:.6rem 0; }
+.knowledge-report .question-actions { display:inline-flex; gap:.8rem; flex-wrap:wrap; margin-left:.5rem; }
+@media(max-width:767px) {
+    .knowledge-report .knowledge-table,.knowledge-report .knowledge-table tbody,.knowledge-report .knowledge-table tr,.knowledge-report .knowledge-table td { display:block; width:100%; }
+    .knowledge-report .knowledge-table thead { display:none; }
+    .knowledge-report .knowledge-table tr { border:1px solid #e2e8f0; border-radius:8px; margin-bottom:1rem; padding:.5rem; }
+    .knowledge-report .knowledge-table td { border:0; padding:.6rem; }
+    .knowledge-report .knowledge-table td[data-label]::before { content:attr(data-label); display:block; color:#64748b; font-size:.8rem; margin-bottom:.2rem; }
+    .knowledge-report .question-actions { display:flex; margin-left:0; }
+}
+</style>
+{% macro question_list(problems, unknown=false) %}
+<ul>
+{% for p in problems %}
+<li>
+    {% set question_paper_id = p.paper_id|default(selected_paper_id, true) %}
+    <a href="#problem-record-{{ p.template_id }}">第{{ p.display_number|default(p.template_id, true) }}题 · {{ p.template_name or ('题目 #' ~ p.template_id) }}</a>
+    <span> · {{ p.performance }}</span>
+    {% if unknown and not self_view and question_paper_id %}
+    <span class="question-actions"><a href="{{ url_for('question.knowledge_classification', paper_id=question_paper_id) }}#template-{{ p.template_id }}">补充分类</a></span>
+    {% endif %}
+</li>
+{% endfor %}
+</ul>
+{% endmacro %}
+<div class="knowledge-report">
+    <h3>知识点表现与复盘建议</h3>
+    <div class="review-summary" aria-label="复盘重点">
+        {% for line in knowledge_overview.summary %}
+        {% if self_view and '道题未分类' in line %}
+        <p>其他未归类题目 {{ knowledge_overview.unclassified|length }} 道，其中 {{ knowledge_overview.unknown_unfinished }} 道已尝试但尚未答对，可先逐题复盘。</p>
+        {% else %}<p>{{ line }}</p>{% endif %}
+        {% endfor %}
+    </div>
+    {% if knowledge_overview.classified %}
+    <table class="knowledge-table">
+        <thead><tr><th>知识点</th><th>完成情况</th><th>首次表现</th><th>建议</th></tr></thead>
+        <tbody>
+        {% for item in knowledge_overview.classified %}
+        <tr>
+            <td><strong>{{ item.label }}</strong>
+                <details class="knowledge-questions"><summary>查看对应 {{ item.total_templates }} 道题</summary>{{ question_list(item.problems) }}</details>
+            </td>
+            <td data-label="完成情况">{{ item.completed_templates }}/{{ item.total_templates }} 题已答对
+                {% if item.unfinished %}<span class="completion-detail">尝试未通过 {{ item.unfinished }} 题</span>{% endif %}
+                {% if item.unattempted %}<span class="completion-detail">未作答 {{ item.unattempted }} 题</span>{% endif %}
+            </td>
+            <td data-label="首次表现">{{ item.first_display }}<span class="evidence">{{ item.evidence }}</span></td>
+            <td data-label="建议">{{ item.review_advice }}</td>
+        </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    {% elif not knowledge_overview.unclassified %}
+    <p class="text-muted">暂无可分析的题目。</p>
+    {% endif %}
+    {% if knowledge_overview.unclassified %}
+    <details class="unknown-questions">
+        <summary>{{ '其他未归类题目' if self_view else '待分类题目' }} {{ knowledge_overview.unclassified|length }} 道 · {{ knowledge_overview.unknown_unfinished }} 道尝试未通过{% if knowledge_overview.unknown_unattempted %} · {{ knowledge_overview.unknown_unattempted }} 道未作答{% endif %}</summary>
+        <p class="small text-muted mt-2">这些题目尚未归入具体知识点，暂不合并计算知识点比例。已尝试但未通过的题目排在前面，可先逐题复盘。</p>
+        {{ question_list(knowledge_overview.unclassified, true) }}
+    </details>
+    {% endif %}
+    <details class="statistics-help"><summary>统计说明</summary>
+        <p>首次表现指第一次提交时所有小问完整且全部答对的情况。单题直接显示答题过程，多题同时显示首次答对题数和比例；缺失的首次记录不作推测。</p>
+        <p>题目少时只能说明本次作答表现，不能据此认定整个知识点薄弱。相同题目换数字重试不增加题目数量；历史版本分别计数。非考试范围只分析未关联考试的历史提交。</p>
+    </details>
+</div>

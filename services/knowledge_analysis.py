@@ -16,14 +16,19 @@ def build_knowledge_stats(problems, attempts):
         raw = (problem.get('knowledge_point') or '').strip()
         try:
             label = normalize_label(raw)
+            unclassified = False
         except ValueError:
+            unclassified = True
             label = '待分类' + ('（原分类：' + raw + '）' if raw else '')
         problem['knowledge_label'] = label
         bucket = buckets.setdefault(label, dict(label=label, total_templates=0,
             attempted_templates=0, completed_templates=0, first_known=0,
-            first_correct=0, rounds=[], unclassified=not (' / ' in label)))
+            first_correct=0, rounds=[], unclassified=unclassified, problems=[]))
         bucket['total_templates'] += 1
+        bucket['problems'].append(problem)
         rows = sorted(by_template.get(problem['template_id'], []), key=lambda r: r['attempt_count'])
+        problem.update(is_completed=False, first_known=False, first_correct=False,
+                       saved_attempts=len(rows), solved_round=None, performance='未作答')
         if not rows:
             continue
         bucket['attempted_templates'] += 1
@@ -33,11 +38,23 @@ def build_knowledge_stats(problems, attempts):
                     and int(row['min_index']) == 0 and int(row['max_index']) == expected - 1)
         first = rows[0]
         if first['attempt_count'] == 1 and complete(first):
+            problem['first_known'] = True
+            problem['first_correct'] = int(first['correct_answers']) == expected
             bucket['first_known'] += 1
             bucket['first_correct'] += int(int(first['correct_answers']) == expected)
         solved = next((i for i,r in enumerate(rows, 1)
                        if complete(r) and int(r['correct_answers']) == expected), None)
         problem['is_completed'] = bool(solved)
+        problem['solved_round'] = solved
+        if not problem['first_known']:
+            problem['performance'] = '首次记录不足，后续已答对' if solved else '首次记录不足，尚未答对'
+        elif problem['first_correct']:
+            problem['performance'] = '首次答对'
+        elif solved:
+            consecutive = [r['attempt_count'] for r in rows[:solved]] == list(range(1, solved+1))
+            problem['performance'] = f'首次答错，第 {solved} 次答对' if consecutive else '首次答错，后续已答对'
+        else:
+            problem['performance'] = '已尝试，尚未答对'
         if solved:
             bucket['completed_templates'] += 1
             bucket['rounds'].append(solved)
@@ -60,3 +77,69 @@ def build_knowledge_stats(problems, attempts):
             b['status'], b['advice'] = '首次表现较好', '保持练习，后续通过不同题目检验。'
         result.append(b)
     return sorted(result, key=lambda b:(b['unclassified'], b['correct_rate'], b['label']))
+
+
+def build_knowledge_overview(stats):
+    """Presentation separates observed outcomes from strength of evidence."""
+    classified = []
+    unknown = []
+    for bucket in stats:
+        if bucket['unclassified']:
+            unknown.extend(bucket['problems'])
+            continue
+        item = dict(bucket)
+        item['unattempted'] = bucket['total_templates'] - bucket['attempted_templates']
+        if bucket['total_templates'] == 1:
+            item['first_display'] = bucket['problems'][0]['performance']
+        elif bucket['first_known']:
+            item['first_display'] = f"首次答对 {bucket['first_correct']}/{bucket['first_known']} 题（{bucket['correct_rate']:.1f}%）"
+        else:
+            item['first_display'] = '暂无可确认的首次记录'
+        if bucket['total_templates'] == 1:
+            item['evidence'] = '仅 1 道题，尚不足以判断整个知识点'
+        else:
+            item['evidence'] = f"共 {bucket['total_templates']} 道题，可确认首次表现 {bucket['first_known']} 道"
+        if bucket['unfinished']:
+            item['review_advice'] = '优先复盘尚未答对题，检查题目条件和解题过程。'
+            item['priority'] = 0
+        elif any(p['is_completed'] and p['solved_round'] > 1 and p['first_known'] and not p['first_correct'] for p in bucket['problems']):
+            item['review_advice'] = '复盘首次错误，再用不同题目核实。'
+            item['priority'] = 1
+        elif bucket['attempted_templates'] and bucket['first_known'] < bucket['attempted_templates']:
+            item['review_advice'] = '核实历史记录，再用不同题目检验。'
+            item['priority'] = 2
+        elif not bucket['attempted_templates']:
+            item['review_advice'] = '尚无作答依据，先完成题目再判断。'
+            item['priority'] = 3
+        else:
+            item['review_advice'] = '本次首次表现较好，后续用不同题目检验。'
+            item['priority'] = 2
+        item['problems'] = sorted(bucket['problems'], key=problem_priority)
+        classified.append(item)
+    classified.sort(key=lambda item: (item['priority'], item['label']))
+    unknown.sort(key=problem_priority)
+    unknown_unfinished = sum(p['saved_attempts'] > 0 and not p['is_completed'] for p in unknown)
+    unknown_unattempted = sum(not p['saved_attempts'] for p in unknown)
+    summary = []
+    review = [b for b in classified if b['unfinished']]
+    if review:
+        summary.append('优先复盘：' + '、'.join(b['label'] for b in review[:3]) + '；这些知识点中存在已尝试但尚未答对的题目。')
+    retries = sum(p['is_completed'] and p['solved_round'] > 1 and p['first_known'] and not p['first_correct'] for b in classified for p in b['problems'])
+    if retries:
+        summary.append(f'已分类题中有 {retries} 道在重试后答对，建议检查首次错误。')
+    if unknown:
+        summary.append(f'另有 {len(unknown)} 道题未分类，其中 {unknown_unfinished} 道已尝试但尚未答对；可先复盘题目，再补充分类。')
+    if not summary:
+        summary.append('暂无需要优先复盘的未通过题。请结合下方表现和题目数量判断。' if any(b['attempted_templates'] for b in classified) else '当前尚无作答依据，暂不能判断薄弱点。')
+    return dict(classified=classified, unclassified=unknown, unknown_unfinished=unknown_unfinished,
+                unknown_unattempted=unknown_unattempted, summary=summary)
+
+
+def problem_priority(problem):
+    if problem['saved_attempts'] and not problem['is_completed']:
+        priority = 0
+    elif problem['is_completed']:
+        priority = 1
+    else:
+        priority = 2
+    return priority, problem.get('display_number') or problem['template_id']

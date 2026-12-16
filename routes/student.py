@@ -1,4 +1,4 @@
-from services.knowledge_analysis import build_knowledge_stats
+from services.knowledge_analysis import build_knowledge_stats, build_knowledge_overview
 from flask import Blueprint, session
 
 
@@ -567,9 +567,9 @@ def create_student_blueprint(deps):
         if total:
             summary.append(f'共完成 {solved_count}/{total} 道题，整体完成率 {round(solved_count / total * 100, 1)}%。')
     
-        priorities = [item for item in knowledge_stats if item['status'] == '优先巩固']
+        priorities = [item for item in knowledge_stats if not item['unclassified'] and item['unfinished']]
         if priorities:
-            summary.append('建议优先巩固：' + '、'.join(item['label'] for item in priorities[:3]) + '。')
+            summary.append('建议优先复盘未通过题：' + '、'.join(item['label'] for item in priorities[:3]) + '。')
         else:
             summary.append('请结合下方首次表现与覆盖题数判断；完成题目不等于已经掌握。')
 
@@ -716,7 +716,7 @@ def create_student_blueprint(deps):
                 )
                 SELECT
                     t.id AS template_id,
-                    t.template_name, t.knowledge_point, t.answer_count,
+                    t.template_name, t.knowledge_point, t.answer_count, t.paper_id,
                     COALESCE(p.total_attempts, 0) AS total_attempts,
                     COALESCE(p.correct_attempts, 0) AS correct_attempts,
                     COALESCE(p.total_time_spent, 0) AS total_time_spent,
@@ -800,6 +800,7 @@ def create_student_blueprint(deps):
             if not selected_exam_id:
                 evidence = [row for row in evidence if row.get('exam_id') is None]
             knowledge_stats = build_knowledge_stats(problem_stats, evidence)
+            knowledge_overview = build_knowledge_overview(knowledge_stats)
             completed_problems_count = sum(bool(stat.get("is_completed")) for stat in problem_stats)
 
             cursor.execute(f"""
@@ -852,6 +853,7 @@ def create_student_blueprint(deps):
                                    total_problems=total_problems,
                                    trend_points=trend_points,
                                    knowledge_stats=knowledge_stats,
+                                   knowledge_overview=knowledge_overview,
                                    error_type_stats=error_type_stats,
                                    wrong_problem_stats=wrong_problem_stats,
                                    insight_summary=insight_summary,
