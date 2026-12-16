@@ -53,11 +53,30 @@ class SharedEntryTests(unittest.TestCase):
         self.assertEqual(response.headers['Cache-Control'], 'no-store')
         self.deps['render_template'].assert_called_once_with('seb_exams.html', exams=shared)
 
-    def test_not_started_and_ended_exams_do_not_auto_enter(self):
+    def test_waits_on_dashboard_for_next_assigned_shared_exam(self):
         self.login()
-        for status in ('not_started', 'ended'):
-            self.deps['get_user_available_exams'].return_value = [dict(id=9, seb_required=True, seb_config_mode='shared', access_allowed=False, access_status=status)]
-            self.assertEqual(self.client.get('/seb/exams', headers=self.headers('/seb/exams')).status_code, 200)
+        self.deps['get_user_available_exams'].return_value = [
+            dict(id=10, seb_required=True, seb_config_mode='shared', access_allowed=False,
+                 access_status='not_started', start_time=datetime(2026, 12, 5, 10)),
+            dict(id=11, seb_required=True, seb_config_mode='exam', access_allowed=False,
+                 access_status='not_started', start_time=datetime(2026, 12, 5, 8)),
+            dict(id=9, seb_required=True, seb_config_mode='shared', access_allowed=False,
+                 access_status='not_started', start_time=datetime(2026, 12, 5, 9)),
+        ]
+        response = self.client.get('/seb/exams', headers=self.headers('/seb/exams'))
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.headers['Location'], '/dashboard?exam_id=9')
+        self.assertEqual(response.headers['Cache-Control'], 'no-store')
+        self.deps['render_template'].assert_not_called()
+        self.deps['get_user_exam_problem_display_info'].assert_not_called()
+        self.deps['record_secure_exam_entry'].assert_not_called()
+
+    def test_ended_exam_does_not_auto_enter(self):
+        self.login()
+        self.deps['get_user_available_exams'].return_value = [
+            dict(id=9, seb_required=True, seb_config_mode='shared', access_allowed=False, access_status='ended'),
+        ]
+        self.assertEqual(self.client.get('/seb/exams', headers=self.headers('/seb/exams')).status_code, 200)
         self.deps['fetch_problem_from_pool'].assert_not_called()
 
     def test_no_assignment_shows_empty_list(self):
@@ -179,6 +198,28 @@ class SharedSettingsTests(unittest.TestCase):
             state['username'] = 'student'
         self.assertEqual(self.client.post('/admin/seb/settings', data={'config_key':'b'*64}).status_code, 403)
         self.assertIsNone(load_settings(self.deps['get_db_connection'])['seb_config_key'])
+
+    def test_inline_save_returns_json_and_preserves_existing_key_on_invalid_input(self):
+        headers = {'Accept': 'application/json'}
+        endpoint = '/admin/seb/settings'
+        data = {'config_key': 'b'*64}
+        saved = self.client.post(endpoint, data=data, headers=headers)
+        self.assertEqual(saved.status_code, 200)
+        self.assertTrue(saved.get_json()['success'])
+        self.assertNotIn('Location', saved.headers)
+        self.assertNotIn(data['config_key'], saved.get_data(as_text=True))
+
+        rejected = self.client.post(endpoint, data={'config_key': 'invalid'}, headers=headers)
+        self.assertEqual(rejected.status_code, 400)
+        self.assertFalse(rejected.get_json()['success'])
+        self.assertEqual(load_settings(self.deps['get_db_connection'])['seb_config_key'], data['config_key'])
+
+        with self.client.session_transaction() as state:
+            state['username'] = 'student'
+        forbidden = self.client.post(endpoint, data={'config_key': 'c'*64}, headers=headers)
+        self.assertEqual(forbidden.status_code, 403)
+        self.assertFalse(forbidden.get_json()['success'])
+        self.assertEqual(load_settings(self.deps['get_db_connection'])['seb_config_key'], data['config_key'])
 
     def test_admin_setting_persists_and_shared_exam_can_be_created(self):
         self.assertEqual(self.client.post('/admin/seb/settings', data={'config_key':'b'*64}).status_code, 302)

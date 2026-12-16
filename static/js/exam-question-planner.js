@@ -1,107 +1,175 @@
-(function () {
+(() => {
     'use strict';
-    function node(tag, text, className) {
-        const result=document.createElement(tag);
-        if(text!==undefined) result.textContent=text;
-        if(className) result.className=className;
-        return result;
+
+    function element(tag, text, className) {
+        const node = document.createElement(tag);
+        if (text) node.textContent = text;
+        if (className) node.className = className;
+        return node;
     }
-    document.addEventListener('DOMContentLoaded',()=>{
-        document.querySelectorAll('form[data-question-planner]').forEach(async form=>{
-            const paper=form.querySelector('[name="paper_id"]');
-            const total=form.querySelector('[name="question_count"]');
-            const originalCount=Number(total.value)||0;
-            paper.required=false;total.required=false;total.min='0';
-            paper.closest('.col-md-7').hidden=true;
-            total.closest('div').hidden=true;
-            const panel=node('section',undefined,'exam-question-planner border rounded p-3');
-            panel.setAttribute('aria-label','考试选题方案');
-            const heading=node('h6','题库与题目');
-            const status=node('p','正在加载题库…','small text-muted');
-            const summary=node('div','考试合计：0 题','fw-semibold mt-3');
-            const rows=node('div');
-            const hidden=node('input');hidden.type='hidden';hidden.name='question_plan';
-            panel.append(heading,status,rows,summary,hidden);
-            form.querySelector('.row.g-3').before(panel);
-            let loaded=false;
-            const editors=[];
-            form.addEventListener('submit',event=>{
-                if(!loaded || !sync()) {event.preventDefault();event.stopImmediatePropagation();panel.scrollIntoView({block:'center'});}
-            },true);
-            function sync() {
-                if(!loaded) return false;
-                const selected=[];let error='';
-                for(const editor of editors) {
-                    if(!editor.toggle.checked)continue;
-                    const mandatory=editor.questions.filter(item=>item.input.checked).map(item=>item.id);
-                    const random=Number(editor.count.value);
-                    if(!/^\d+$/.test(editor.count.value) || random<0 || random>editor.questions.length-mandatory.length || mandatory.length+random<1) {
-                        error='请检查各题库的随机题数：不能超过未指定的剩余题数，本库至少出一道题。';
-                    }
-                    selected.push({paper_id:editor.id,mandatory_ids:mandatory,random_count:random});
-                    editor.subtotal.textContent=`本库合计 ${mandatory.length+random} 题 · 未指定 ${editor.questions.length-mandatory.length} 题`;
-                }
-                selected.sort((a,b)=>a.paper_id-b.paper_id);
-                const count=selected.reduce((sum,row)=>sum+row.mandatory_ids.length+row.random_count,0);
-                summary.textContent=`考试合计：${count} 题`;
-                if(!selected.length)error='请至少选择一个题库并设置题目。';
-                status.textContent=error || '勾选的题目必考；随机题从本题库未勾选的题目中抽取。';
-                status.className=error?'small text-danger':'small text-muted';
-                if(selected.length)paper.value=String(selected[0].paper_id);
-                total.removeAttribute('max');total.value=String(count);
-                hidden.value=JSON.stringify(selected);
-                return !error;
+
+    function initPlanner(form) {
+        const paper = form.elements.paper_id;
+        const total = form.elements.question_count;
+        const payload = form.elements.question_plan;
+        const picker = form.querySelector('[data-paper-picker]');
+        const options = form.querySelector('[data-paper-options]');
+        const summary = form.querySelector('[data-bank-summary]');
+        const count = form.querySelector('[data-plan-summary]');
+        const message = form.querySelector('[data-plan-message]');
+        const submit = form.querySelector('[data-save-exam]');
+        const dialog = document.querySelector('[data-question-dialog]');
+        const random = dialog.querySelector('#plan-random');
+        const search = dialog.querySelector('#plan-question-search');
+        const checks = dialog.querySelector('[data-question-checks]');
+        const feedback = dialog.querySelector('[data-question-message]');
+        const apply = dialog.querySelector('[data-question-save]');
+        const banks = new Map();
+        let activeBank;
+        let original;
+        let locked = false;
+        let hasPlan = false;
+        let loaded = false;
+
+        function currentPlan() {
+            return [...banks.values()].filter(bank => bank.toggle.checked)
+                .map(bank => ({paper_id: bank.id, mandatory_ids: bank.mandatory, random_count: bank.random}))
+                .sort((first, second) => first.paper_id - second.paper_id);
+        }
+
+        function sync() {
+            if (!loaded) return false;
+            const plan = currentPlan();
+            const size = plan.reduce((sum, row) => sum + row.mandatory_ids.length + row.random_count, 0);
+            const valid = locked || (plan.length > 0 && plan.every(row => row.mandatory_ids.length + row.random_count > 0));
+            count.textContent = `每人 ${locked ? total.value : size} 题`;
+            picker.textContent = plan.length ? `已选 ${plan.length} 个题库` : '选择题库';
+            message.textContent = locked ? '已有学生进入考试，选题方案已锁定。'
+                : !plan.length ? '先勾选所需题库。'
+                : valid ? '点击所选题库可调整必考题和随机题数。' : '请为每个已选题库设置至少 1 道题。';
+            message.classList.toggle('text-danger', plan.length > 0 && !valid);
+            summary.replaceChildren();
+            if (!plan.length) summary.append(element('p', '还没有选择题库', 'text-muted small mb-0'));
+            for (const row of plan) {
+                const bank = banks.get(row.paper_id);
+                const button = element('button', bank.name, 'exam-bank-button');
+                button.type = 'button';
+                button.append(element('small', `必考 ${bank.mandatory.length} · 随机 ${bank.random}`));
+                button.addEventListener('click', () => openQuestions(bank));
+                summary.append(button);
             }
-            try {
-                const url=new URL('/admin/exams/question-options',location.origin);
-                if(form.dataset.examId)url.searchParams.set('exam_id',form.dataset.examId);
-                const response=await fetch(url,{cache:'no-store'});
-                const data=await response.json();
-                if(!response.ok || !data.success)throw Error(data.message || '加载题库失败');
-                for(const bank of data.papers) {
-                    const selection=(data.selected||[]).find(row=>Number(row.paper_id)===Number(bank.id));
-                    const card=node('div',undefined,'border-bottom py-2');
-                    const label=node('label',undefined,'form-check fw-semibold');
-                    const toggle=node('input');toggle.type='checkbox';toggle.className='form-check-input';toggle.checked=Boolean(selection);
-                    label.append(toggle,document.createTextNode(bank.name+(bank.is_enabled?'':'（保存后自动开启）')));
-                    const body=node('div',undefined,'mt-2');body.hidden=!toggle.checked;
-                    const randomLabel=node('label','额外随机抽题数','form-label small d-block');
-                    const count=node('input');count.type='number';count.min='0';count.step='1';count.className='form-control';count.style.maxWidth='160px';
-                    count.setAttribute('aria-label',bank.name+'额外随机抽题数');count.value=String(selection?(Number.isInteger(selection.random_count)?selection.random_count:originalCount):0);
-                    randomLabel.append(count);
-                    const details=node('details');details.append(node('summary','选择必考题（可不选）','small mb-2'));
-                    const list=node('div');list.style.maxHeight='220px';list.style.overflowY='auto';
-                    const questions=[];
-                    for(const question of data.questions.filter(row=>Number(row.paper_id)===Number(bank.id))) {
-                        const qlabel=node('label',undefined,'form-check py-1');
-                        const input=node('input');input.type='checkbox';input.className='form-check-input';input.checked=Boolean(selection && selection.mandatory_ids.includes(question.id));
-                        qlabel.append(input,document.createTextNode(`${question.template_name}（ID ${question.id}）`));
-                        list.append(qlabel);questions.push({id:question.id,input});input.addEventListener('change',sync);
-                    }
-                    const subtotal=node('p','', 'small mt-2 mb-1');
-                    if(selection)subtotal.textContent=`本库合计 ${selection.mandatory_ids.length+selection.random_count} 题`;
-                    details.append(list);body.append(randomLabel,details,subtotal);card.append(label,body);rows.append(card);
-                    editors.push({id:Number(bank.id),toggle,count,questions,subtotal});
-                    const updateEnabled=()=>{
-                        body.hidden=!toggle.checked;
-                        body.querySelectorAll('input').forEach(input=>input.disabled=!toggle.checked);
-                    };
-                    updateEnabled();
-                    toggle.addEventListener('change',()=>{updateEnabled();sync();});count.addEventListener('input',sync);
-                }
-                loaded=true;
-                if(data.locked) {
-                    // Metadata-only edits must repost the exact stored policy, including retired IDs.
-                    panel.querySelectorAll('input:not([type="hidden"])').forEach(input=>input.disabled=true);
-                    hidden.value=data.has_plan?JSON.stringify(data.selected):'';
-                    if(!data.has_plan)hidden.removeAttribute('name');
-                    summary.textContent=`考试合计：${originalCount} 题`;
-                    status.textContent='已有学生进入，选题方案已锁定；名单、时间和 SEB 配置仍可调整。';
-                    sync=()=>true;
-                } else sync();
-            } catch(error) {
-                status.textContent=error.message+'，请刷新后重试。';status.className='small text-danger';
+            if (!locked) {
+                if (plan.length) paper.value = String(plan[0].paper_id);
+                total.value = String(size);
+                const unchangedLegacy = !hasPlan && original.length > 0 && JSON.stringify(plan) === JSON.stringify(original);
+                payload.value = unchangedLegacy || !valid ? '' : JSON.stringify(plan);
+            }
+            submit.disabled = !valid;
+            return valid;
+        }
+
+        function checkedQuestions() {
+            return [...checks.querySelectorAll('input:checked')].map(input => Number(input.value)).sort((a, b) => a - b);
+        }
+
+        function syncDialog() {
+            const selected = checkedQuestions();
+            const extra = random.valueAsNumber;
+            random.max = String(Math.max(0, activeBank.questions.length - selected.length));
+            const valid = random.validity.valid && selected.length + extra > 0;
+            apply.disabled = locked || !valid;
+            feedback.textContent = locked ? '已锁定，仅可查看。'
+                : valid ? `本题库合计 ${selected.length + extra} 题`
+                : `至少选 1 题，额外随机最多 ${random.max} 题。`;
+            return valid;
+        }
+
+        function openQuestions(bank) {
+            activeBank = bank;
+            dialog.querySelector('[data-question-title]').textContent = bank.name;
+            random.value = String(bank.random);
+            random.disabled = locked;
+            search.value = '';
+            checks.replaceChildren();
+            for (const question of bank.questions) {
+                const label = element('label', '', 'exam-question-option');
+                const input = element('input', '', 'form-check-input');
+                input.type = 'checkbox';
+                input.value = String(question.id);
+                input.checked = bank.mandatory.includes(Number(question.id));
+                input.disabled = locked;
+                label.append(input, document.createTextNode(question.template_name));
+                checks.append(label);
+            }
+            if (!bank.questions.length) checks.append(element('p', '当前题库没有可用题目。', 'text-muted mb-0'));
+            syncDialog();
+            dialog.showModal();
+        }
+
+        form.addEventListener('submit', event => { if (!sync()) event.preventDefault(); });
+        checks.addEventListener('change', syncDialog);
+        random.addEventListener('input', syncDialog);
+        search.addEventListener('input', () => {
+            const term = search.value.trim().toLowerCase();
+            for (const label of checks.querySelectorAll('label')) {
+                label.hidden = !label.textContent.toLowerCase().includes(term);
             }
         });
+        dialog.querySelector('[data-question-cancel]').addEventListener('click', () => dialog.close());
+        apply.addEventListener('click', () => {
+            if (locked || !syncDialog()) return;
+            activeBank.mandatory = checkedQuestions();
+            activeBank.random = random.valueAsNumber;
+            dialog.close();
+            sync();
+        });
+
+        fetch(form.dataset.optionsUrl, {cache: 'no-store'})
+            .then(async response => {
+                const data = await response.json();
+                if (!response.ok || !data.success) throw new Error('题库加载失败');
+                locked = Boolean(data.locked);
+                hasPlan = Boolean(data.has_plan);
+                original = (data.selected || []).map(row => ({
+                    paper_id: Number(row.paper_id),
+                    mandatory_ids: row.mandatory_ids.map(Number).sort((a, b) => a - b),
+                    random_count: Number(row.random_count)
+                })).sort((a, b) => a.paper_id - b.paper_id);
+                const questionsByBank = new Map();
+                for (const question of data.questions) {
+                    const id = Number(question.paper_id);
+                    if (!questionsByBank.has(id)) questionsByBank.set(id, []);
+                    questionsByBank.get(id).push(question);
+                }
+                for (const source of data.papers) {
+                    const id = Number(source.id);
+                    const selection = original.find(row => row.paper_id === id);
+                    const label = element('label', '', 'exam-question-option');
+                    const toggle = element('input', '', 'form-check-input');
+                    const questions = questionsByBank.get(id) || [];
+                    toggle.type = 'checkbox';
+                    toggle.checked = Boolean(selection);
+                    toggle.disabled = locked || (!selection && !questions.length);
+                    label.append(toggle, document.createTextNode(source.name + (source.is_enabled ? '' : '（保存后开启）')));
+                    options.append(label);
+                    banks.set(id, {id, name: source.name, questions, toggle,
+                        mandatory: selection ? selection.mandatory_ids : [],
+                        random: selection ? selection.random_count : 0});
+                    toggle.addEventListener('change', sync);
+                }
+                if (!banks.size) options.textContent = '暂无可用题库。';
+                if (locked) payload.value = hasPlan ? JSON.stringify(data.selected) : '';
+                loaded = true;
+                picker.disabled = false;
+                sync();
+            })
+            .catch(() => {
+                message.textContent = '题库加载失败，请刷新页面重试。';
+                message.classList.add('text-danger');
+            });
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+        document.querySelectorAll('form[data-question-planner]').forEach(initPlanner);
     });
 })();

@@ -3,6 +3,10 @@
 {% block title %}仪表盘{% endblock %}
 
 {% block content %}
+{% set answer_url = url_for('problem_ajax', problem_id=current_problem, exam_id=selected_exam_id) %}
+{% if seb_required and exam_access.status == 'not_started' %}
+    {% set answer_url = url_for('exam.seb_continue', exam_id=selected_exam_id) %}
+{% endif %}
 <!-- 顶部欢迎区域 -->
 <div class="welcome-header bg-gradient-primary text-white rounded-3 p-4 mb-4">
     <div class="row align-items-center">
@@ -26,7 +30,7 @@
             <div class="btn-group">
                 {% if not completed_all and total_problems > 0 and selected_paper %}
                 <a id="exam-start-button"
-                   href="{{ url_for('problem_ajax', problem_id=current_problem) }}"
+                   href="{{ answer_url }}"
                    class="btn btn-light btn-lg {% if not exam_access.allowed %}disabled{% endif %}"
                    {% if not exam_access.allowed %}aria-disabled="true"{% endif %}>
                     <i class="bi bi-play-circle me-2"></i>
@@ -56,10 +60,17 @@
         <i class="bi bi-clock-history fs-3"></i>
         <div>
             <h5 class="alert-heading mb-1">{% if exam_access.status == 'ended' %}考试已结束{% else %}考试尚未开始{% endif %}</h5>
-            <p class="mb-1">{{ exam_access.message }}</p>
+            <p class="mb-1">
+                {% if exam_access.status == 'not_started' and selected_exam %}
+                    {{ selected_exam.name }}{% if exam_access.batch_name %} · {{ exam_access.batch_name }}{% endif %}
+                {% else %}
+                    {{ exam_access.message }}
+                {% endif %}
+            </p>
             <div class="small">
                 服务器当前时间：{{ exam_access.server_time.strftime('%Y-%m-%d %H:%M:%S') }}
                 {% if exam_access.status == 'not_started' and exam_access.exam_start_time %}
+                · 开考时间：{{ exam_access.exam_start_time.strftime('%Y-%m-%d %H:%M') }}
                 · 距离开考：<span id="exam-countdown">计算中</span>
                 {% endif %}
                 {% if exam_access.exam_end_time %}
@@ -108,7 +119,7 @@
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">稍后开始</button>
-                <a class="btn btn-success" href="{{ url_for('problem_ajax', problem_id=current_problem) }}">开始答题</a>
+                <a class="btn btn-success" href="{{ answer_url }}">开始答题</a>
             </div>
         </div>
     </div>

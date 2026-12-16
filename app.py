@@ -470,7 +470,7 @@ def finish_secure_exam_session(user_id, exam_id, batch_id, completed_count, tota
         conn.close()
 
 
-def get_all_exams(limit=100):
+def get_all_exams(limit=100, include_batches=False):
     conn = get_db_connection()
     if not conn:
         return []
@@ -498,6 +498,22 @@ def get_all_exams(limit=100):
             (limit,)
         )
         exams = cursor.fetchall()
+        if include_batches and exams:
+            by_id = {exam['id']: exam for exam in exams}
+            for exam in exams:
+                exam['batches'] = []
+            placeholders = ', '.join(['%s'] * len(by_id))
+            cursor.execute(f'''
+                SELECT b.exam_id, b.name, b.start_time, b.end_time, b.status,
+                       GROUP_CONCAT(DISTINCT a.assign_value ORDER BY a.assign_value SEPARATOR '、') AS classes
+                FROM exam_batches b
+                LEFT JOIN exam_batch_assignments a ON a.batch_id = b.id AND a.assign_type = 'class'
+                WHERE b.exam_id IN ({placeholders})
+                GROUP BY b.id, b.exam_id, b.name, b.start_time, b.end_time, b.status
+                ORDER BY b.start_time, b.id
+            ''', tuple(by_id))
+            for batch in cursor.fetchall():
+                by_id[batch['exam_id']]['batches'].append(batch)
         for exam in exams:
             if exam.get('question_plan'):
                 exam['paper_name'] = describe_plan(exam['question_plan'])
@@ -2079,6 +2095,8 @@ def ensure_exam_batch_schema(cursor):
         SELECT e.id, '默认批次', e.start_time, e.end_time, 'active', TRUE
         FROM exams e
         WHERE NOT EXISTS (SELECT 1 FROM exam_batches b WHERE b.exam_id = e.id)
+          AND (e.start_time IS NOT NULL OR e.end_time IS NOT NULL
+               OR EXISTS (SELECT 1 FROM exam_assignments a WHERE a.exam_id = e.id))
     """)
     cursor.execute("""
         INSERT IGNORE INTO exam_batch_assignments (batch_id, assign_type, assign_value)

@@ -168,6 +168,26 @@ class QuestionPlanDatabaseTests(unittest.TestCase):
         self.assertEqual(self.db.execute('SELECT COUNT(*) FROM exam_question_pool WHERE exam_id=?',
                                         (exam['id'],)).fetchone()[0], 13)
 
+    def test_create_then_schedule_preserves_both_bank_quotas_for_student(self):
+        response = self.fixture.client.post('/admin/exams/create', data=dict(
+            name='two-bank draft', question_plan=json.dumps(self.raw), exam_type='normal', schedule_later='1'))
+        exam = self.db.execute("SELECT * FROM exams WHERE name='two-bank draft'").fetchone()
+        self.assertIsNotNone(exam)
+        exam_id = exam['id']
+        self.assertTrue(response.location.endswith(f'/admin/exams/{exam_id}'))
+        self.assertEqual(exam['question_count'], 8)
+        self.assertIsNone(self.db.execute('SELECT id FROM exam_batches WHERE exam_id=?', (exam_id,)).fetchone())
+
+        self.fixture.client.post(f'/admin/exams/{exam_id}/batches/create', data=dict(
+            batch_name='first', assign_type='class', assign_value='A',
+            start_time='2026-12-12T14:00', end_time='2026-12-12T15:30'))
+        assign, _ = self.assignment_driver()
+        questions = assign(1, exam_id)
+        self.assertEqual(len(questions), 8)
+        self.assertTrue({101, 201, 202}.issubset(questions))
+        self.assertEqual(sum(question['paper_id'] == 10 for question in questions.values()), 3)
+        self.assertEqual(sum(question['paper_id'] == 20 for question in questions.values()), 5)
+
     def test_bank_changed_during_save_rolls_back_whole_update(self):
         self.save()
         before = self.fixture.exam()
