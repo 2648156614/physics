@@ -1,0 +1,15 @@
+const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
+let click,change,focused='';
+const heading={focus(){focused='overview';}};
+const overview={hidden:false};
+const panels=['0','1'].map(id=>({dataset:{chapterDetail:id},hidden:true,querySelector(){return {focus(){focused='detail'+id;}};}}));
+const cards=['0','1'].map(id=>({dataset:{openChapter:id},focus(){focused='card'+id;}}));
+const root={querySelector(s){return s==='[data-chapter-overview]'?overview:heading;},querySelectorAll(s){return s==='[data-chapter-detail]'?panels:cards;},addEventListener(type,f){if(type==='click')click=f;else change=f;}};
+vm.runInNewContext(fs.readFileSync('static/js/chapter-analysis.js','utf8'),{document:{querySelectorAll(){return [root];}}});
+click({target:{closest(s){return s==='[data-open-chapter]'?cards[0]:null;}}});
+assert(overview.hidden);assert(!panels[0].hidden);assert(panels[1].hidden);assert.equal(focused,'detail0');
+change({target:{value:'1',matches(){return true;}}});
+assert(panels[0].hidden);assert(!panels[1].hidden);assert.equal(focused,'detail1');
+click({target:{closest(s){return s==='[data-chapter-back]'?{}:null;}}});
+assert(!overview.hidden);assert(panels.every(p=>p.hidden));assert.equal(focused,'card0');
+console.log('Chapter view switching and keyboard focus checks passed');

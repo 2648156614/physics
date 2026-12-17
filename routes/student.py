@@ -1,4 +1,4 @@
-from services.knowledge_analysis import build_knowledge_stats, build_knowledge_overview
+from services.knowledge_analysis import build_knowledge_stats, build_knowledge_overview, build_chapter_analysis
 from flask import Blueprint, session
 
 
@@ -204,7 +204,7 @@ def create_student_blueprint(deps):
                 cursor.execute(
                     f"""
                     SELECT s.user_id, e.id AS exam_id, e.name AS exam_name,
-                           b.id AS batch_id, b.name AS batch_name, b.start_time, b.end_time
+                           b.id AS batch_id, b.name AS batch_name, b.end_time AS report_end_time, b.start_time, b.end_time
                     FROM exam_batch_students s
                     JOIN exams e ON e.id = s.exam_id
                     JOIN exam_batches b ON b.id = s.batch_id AND b.exam_id = e.id
@@ -592,8 +592,6 @@ def create_student_blueprint(deps):
     @login_required
     def student_answer_details():
         """学生查看当前首页所选题库中的本人答题数据。"""
-        if session.get('username') != 'admin':
-            return redirect(url_for('dashboard'))
         user_id = session.get('user_id')
         if not user_id:
             flash('请先登录', 'warning')
@@ -646,6 +644,9 @@ def create_student_blueprint(deps):
                 if not exam_scope:
                     flash('该学生不属于指定的考试批次。', 'danger')
                     return redirect(url_for('dashboard') if self_view else url_for('admin.admin_exam_detail', exam_id=selected_exam_id))
+                if self_view and (not exam_scope.get('report_end_time') or datetime.now() < exam_scope['report_end_time']):
+                    flash('考试批次结束后可查看答题分析。', 'info')
+                    return redirect(url_for('dashboard'))
                 selected_paper_id = int(exam_scope['paper_id'])
                 total_problems = int(
                     exam_scope['question_count']
@@ -801,6 +802,7 @@ def create_student_blueprint(deps):
                 evidence = [row for row in evidence if row.get('exam_id') is None]
             knowledge_stats = build_knowledge_stats(problem_stats, evidence)
             knowledge_overview = build_knowledge_overview(knowledge_stats)
+            chapter_analysis = build_chapter_analysis(knowledge_stats)
             completed_problems_count = sum(bool(stat.get("is_completed")) for stat in problem_stats)
 
             cursor.execute(f"""
@@ -854,6 +856,7 @@ def create_student_blueprint(deps):
                                    trend_points=trend_points,
                                    knowledge_stats=knowledge_stats,
                                    knowledge_overview=knowledge_overview,
+                                   chapter_analysis=chapter_analysis,
                                    error_type_stats=error_type_stats,
                                    wrong_problem_stats=wrong_problem_stats,
                                    insight_summary=insight_summary,

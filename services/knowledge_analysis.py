@@ -143,3 +143,44 @@ def problem_priority(problem):
     else:
         priority = 2
     return priority, problem.get('display_number') or problem['template_id']
+
+
+def build_chapter_analysis(stats):
+    chapters={}
+    unknown=[]
+    def state(p):
+        if not p['saved_attempts']: return 'unattempted'
+        if not p['is_completed']: return 'unresolved'
+        if not p['first_known']: return 'uncertain'
+        return 'first' if p['first_correct'] else 'retry'
+    for bucket in stats:
+        for p in bucket['problems']:
+            p['chapter_state']=state(p)
+            p['cause_note']='具体错因待核实' if p['saved_attempts'] and not p['first_correct'] else '—'
+        if bucket['unclassified']:
+            unknown.extend(bucket['problems']); continue
+        chapter,knowledge=bucket['label'].split(' / ',1)
+        item=chapters.setdefault(chapter,dict(name=chapter,knowledge=[],problems=[]))
+        item['knowledge'].append(dict(name=knowledge, total=bucket['total_templates'],
+            completed=bucket['completed_templates'],unfinished=bucket['unfinished']))
+        item['problems'].extend(bucket['problems'])
+    for item in chapters.values():
+        item['total']=len(item['problems'])
+        item['counts']={key:sum(p['chapter_state']==key for p in item['problems'])
+                        for key in ('first','retry','unresolved','unattempted','uncertain')}
+        item['completed']=sum(p['is_completed'] for p in item['problems'])
+        item['rate']=round(item['completed']/item['total']*100,1)
+        item['problems'].sort(key=lambda p:({'unresolved':0,'retry':1,'uncertain':2,'first':3,'unattempted':4}[p['chapter_state']],p['template_id']))
+        item['knowledge'].sort(key=lambda k:(not k['unfinished'],k['completed']/k['total'],k['name']))
+        item['basis']=f"本章共 {item['total']} 道题，已答对 {item['completed']} 道，尝试未通过 {item['counts']['unresolved']} 道，未作答 {item['counts']['unattempted']} 道。"
+        if item['counts']['unresolved']:
+            item['advice']='优先复盘尚未答对的题目，核查题目条件和解题过程；再用相同知识点的不同题目检验。'
+        elif item['counts']['retry']:
+            item['advice']='检查首次错误与后续修正过程，再用不同情境的题目检验能否独立完成。'
+        elif item['counts']['unattempted']:
+            item['advice']='先完成未作答题目，再判断需要重点复习的知识点。'
+        else:
+            item['advice']='本次题目已答对，后续通过不同题目巩固；最终答对不等同于熟练掌握。'
+    ordered=sorted(chapters.values(),key=lambda c:(not c['counts']['unresolved'],c['rate'],c['name']))
+    unknown.sort(key=problem_priority)
+    return dict(chapters=ordered,unclassified=unknown)

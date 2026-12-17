@@ -1,0 +1,29 @@
+<link rel="stylesheet" href="{{ url_for('static',filename='css/chapter-analysis.css') }}">
+<section class="chapter-analysis" data-chapter-analysis>
+<h3 tabindex="-1" data-chapter-heading>章节表现与复习建议</h3>
+<div data-chapter-overview>
+<p class="text-muted">按本人本场题单统计章节答对比例。点击章节查看知识点、错题与复盘建议。</p>
+<div class="chapter-grid">
+{% for c in chapter_analysis.chapters %}
+<button type="button" class="chapter-card" data-open-chapter="{{ loop.index0 }}"><strong>{{ c.name }}</strong><span>{{ c.completed }}/{{ c.total }} 题已答对 <b>{{ c.rate }}%</b></span><span class="chapter-progress"><i style="width:{{ c.rate }}%"></i></span><small>尝试未通过 {{ c.counts.unresolved }} · 重试后答对 {{ c.counts.retry }} · 未作答 {{ c.counts.unattempted }}</small><span class="chapter-open-label">查看本章详情 →</span></button>
+{% else %}<p>暂无已分类章节。</p>{% endfor %}
+</div>
+{% if chapter_analysis.unclassified %}<div class="chapter-unknown"><h4>{{ '其他未归类题目' if self_view else '待分类题目' }}（{{ chapter_analysis.unclassified|length }} 道）</h4><ul>{% for p in chapter_analysis.unclassified %}<li><a href="#problem-record-{{ p.template_id }}">{{ p.template_name }}</a> · {{ p.performance }}{% if not self_view and (p.paper_id|default(selected_paper_id,true)) %} · <a href="{{ url_for('question.knowledge_classification',paper_id=p.paper_id|default(selected_paper_id,true)) }}#template-{{ p.template_id }}">补充分类</a>{% endif %}</li>{% endfor %}</ul></div>{% endif %}
+</div>
+{% for c in chapter_analysis.chapters %}
+<div data-chapter-detail="{{ loop.index0 }}" hidden>
+<div class="chapter-toolbar"><button type="button" class="btn btn-sm btn-outline-secondary" data-chapter-back>← 返回章节概览</button><label>切换章节 <select class="form-select form-select-sm" data-chapter-select>{% for option in chapter_analysis.chapters %}<option value="{{ loop.index0 }}" {% if option.name==c.name %}selected{% endif %}>{{ option.name }}</option>{% endfor %}</select></label></div>
+<h4 tabindex="-1" data-detail-heading>{{ c.name }}</h4>
+<p>{{ c.completed }}/{{ c.total }} 题已答对 · 章节答对比例 <strong>{{ c.rate }}%</strong></p>
+<div class="chapter-stack" role="img" aria-label="{{ c.basis }}">{% for key,color in [('first','#07968d'),('retry','#3b82f6'),('unresolved','#d97745'),('unattempted','#cbd5e1'),('uncertain','#9183b5')] %}<span style="width:{{ c.counts[key]/c.total*100 }}%;background:{{ color }}"></span>{% endfor %}</div>
+<p class="chapter-legend">首次答对 {{ c.counts.first }} · 重试答对 {{ c.counts.retry }} · 未通过 {{ c.counts.unresolved }} · 未作答 {{ c.counts.unattempted }} · 已答对但首答记录不足 {{ c.counts.uncertain }}</p>
+<div class="chapter-scroll" tabindex="0" aria-label="知识点与题目明细">
+<table class="table chapter-table"><thead><tr><th>知识点</th><th>已答对 / 总题数</th><th>尝试未通过</th></tr></thead><tbody>{% for k in c.knowledge %}<tr><td>{{ k.name }}<div class="chapter-progress"><i style="width:{{ k.completed/k.total*100 }}%"></i></div></td><td>{{ k.completed }}/{{ k.total }}</td><td>{{ k.unfinished }}</td></tr>{% endfor %}</tbody></table>
+<table class="table chapter-table"><thead><tr><th>题目</th><th>作答表现</th><th>提交次数</th><th>错因信息</th></tr></thead><tbody>{% for p in c.problems %}<tr><td><a href="#problem-record-{{ p.template_id }}">{{ p.template_name }}</a><small class="d-block text-muted">{{ p.knowledge_label }}</small></td><td>{{ p.performance }}</td><td>{{ p.saved_attempts }}</td><td>{{ p.cause_note }}</td></tr>{% endfor %}</tbody></table>
+</div>
+<div class="chapter-advice"><strong>数据依据</strong><p>{{ c.basis }}{% if c.total<2 %}仅有一道题，尚不足以判断整个章节的掌握程度。{% endif %}</p><strong>行动建议</strong><p>{{ c.advice }}</p><small>现有错因字段无法可靠区分自动判断和学生选择，暂不将历史标签作为确定性错因。</small></div>
+</div>
+{% endfor %}
+<noscript><p>请启用JavaScript以切换章节详情；原始题目明细仍可在下方查看。</p></noscript>
+</section>
+<script src="{{ url_for('static',filename='js/chapter-analysis.js') }}" defer></script>

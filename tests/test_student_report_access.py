@@ -38,7 +38,7 @@ class StudentReportAccessTests(unittest.TestCase):
         with app.test_client() as client:
             with client.session_transaction() as state:
                 state.update(user_id=25, username='student')
-            for path in ('/student/answer-details', '/student/profile?user_id=999&exam_id=9'):
+            for path in ('/student/profile?user_id=999&exam_id=9',):
                 response = client.get(path)
                 self.assertEqual(response.status_code, 302)
                 self.assertEqual(response.headers['Location'], '/dashboard')
@@ -59,7 +59,8 @@ class StudentReportAccessTests(unittest.TestCase):
                     html = render_template(template, **context)
                     if username == 'student':
                         self.assertNotIn('href="/history"', html)
-                        self.assertNotIn('href="/student_answer_details"', html)
+                        if template == 'base.html':
+                            self.assertIn('href="/student_answer_details"', html)
                     else:
                         self.assertIn('href="/history"', html)
                         self.assertIn('href="/student_answer_details"', html)
