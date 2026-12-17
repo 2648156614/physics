@@ -193,6 +193,15 @@
         </div>
     </section>
 
+    <section id="personal-attempt-share" class="glass-panel" style="padding:24px;min-width:0">
+        <h3 style="font-size:1.25rem">个人计算题提交次数占比</h3>
+        <p class="metric-note">展示该学生每道计算题的提交次数，占全部计算题提交次数的比例；选择题不参与。</p>
+        <div id="personal-attempt-chart" style="height:380px;width:100%" role="img" aria-label="个人每道计算题提交次数占比"></div>
+        <script type="application/json" id="personal-attempt-data">{{ numeric_attempt_share|default([])|tojson }}</script>
+        <script src="{{ url_for('static',filename='vendor/echarts-5.5.1/echarts.min.js') }}" defer></script>
+        <script src="{{ url_for('static',filename='js/personal-attempt-share.js',v='20261217') }}" defer></script>
+    </section>
+
     <section class="screen story-screen" id="screen-trend">
         <div class="screen-inner glass-panel">
             <div class="section-heading">

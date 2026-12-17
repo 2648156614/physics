@@ -1,4 +1,4 @@
-from services.knowledge_analysis import build_knowledge_stats, build_knowledge_overview, build_chapter_analysis, mark_attempt_question_types
+from services.knowledge_analysis import build_knowledge_stats, build_knowledge_overview, build_chapter_analysis, mark_attempt_question_types, build_numeric_attempt_share
 from flask import Blueprint, session
 
 
@@ -853,6 +853,7 @@ def create_student_blueprint(deps):
                                    student=student,
                                    problem_stats=problem_stats,
                                    overall_stats=overall_stats,
+                                   numeric_attempt_share=build_numeric_attempt_share(problem_stats),
                                    completed_problems_count=completed_problems_count,
                                    total_problems=total_problems,
                                    trend_points=trend_points,

@@ -9,3 +9,12 @@ class AttemptTypeTests(unittest.TestCase):
  def test_empty_and_choice_only(self):
   self.assertEqual(mark_attempt_question_types([]),0)
   self.assertEqual(mark_attempt_question_types([dict(total_attempts=1,generation_strategy={'mode':'choice_v1'})]),0)
+
+ def test_personal_share_preserves_numeric_counts_and_numbering(self):
+  from services.knowledge_analysis import build_numeric_attempt_share
+  rows=[dict(template_name='选择题',is_choice=True,total_attempts=1),dict(template_name='计算题A',is_choice=False,total_attempts=3),dict(template_name='计算题B',is_choice=False,total_attempts=1),dict(is_choice=False,total_attempts=0)]
+  result=build_numeric_attempt_share(rows)
+  self.assertEqual([r['value'] for r in result],[3,1])
+  self.assertTrue(result[0]['name'].startswith('第2题'))
+  self.assertEqual(sum(r['value'] for r in result),4)
+  self.assertEqual(build_numeric_attempt_share(rows[:1]),[])

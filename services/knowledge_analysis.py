@@ -199,3 +199,10 @@ def mark_attempt_question_types(problems):
         if not problem['is_choice']:
             total += int(problem.get('total_attempts') or 0)
     return total
+
+
+def build_numeric_attempt_share(problems):
+    return [dict(name=f"第{p.get('display_number') or index+1}题 · {p.get('template_name') or '计算题'}",
+                 value=int(p.get('total_attempts') or 0))
+            for index,p in enumerate(problems)
+            if not p.get('is_choice') and int(p.get('total_attempts') or 0)>0]
