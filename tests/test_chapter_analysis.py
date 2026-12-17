@@ -8,7 +8,7 @@ from services.knowledge_analysis import build_knowledge_stats,build_chapter_anal
 ROOT=Path(__file__).parents[1]
 class ChapterTests(unittest.TestCase):
  def fixture(self):
-  ps=[dict(template_id=i,template_name='题目'+str(i),answer_count=1,paper_id=10,
+  ps=[dict(template_id=i,template_name='题目'+str(i),answer_count=1,paper_id=10,is_choice=False,
            knowledge_point=label) for i,label in enumerate(['磁场 / 磁通量','电场 / 电势','电场 / 电势','综合分析'],1)]
   rows=[dict(template_id=t,attempt_count=n,answer_rows=1,distinct_answers=1,min_index=0,max_index=0,correct_answers=c) for t,n,c in [(1,1,1),(2,1,0),(2,2,1),(3,1,0),(4,1,0)]]
   return build_chapter_analysis(build_knowledge_stats(ps,rows))

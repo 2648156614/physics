@@ -376,8 +376,8 @@
                 <p class="stat-meta">纳入对比分析的题目模板数</p>
             </article>
             <article class="glass-panel stat-card">
-                <div class="stat-label">累计答题次数</div>
-                <div class="stat-value">{{ overall_stats.total_attempts or 0 }}</div>
+                <div class="stat-label">计算题累计提交次数</div>
+                <div class="stat-value">{{ overall_stats.numeric_attempts|default(0) }}</div>
                 <p class="stat-meta">覆盖所有学生与全部题目的作答</p>
             </article>
             <article class="glass-panel stat-card">
@@ -403,8 +403,8 @@
                 <article class="glass-panel chart-panel">
                     <div class="panel-header">
                         <div>
-                            <h5 class="panel-title"><i class="bi bi-pie-chart me-2"></i>答题次数占比分布</h5>
-                            <p class="panel-subtitle">饼图展示所有题目的学生答题次数占比，更直观看到高频题与低频题。</p>
+                            <h5 class="panel-title"><i class="bi bi-pie-chart me-2"></i>计算题提交次数占比分布</h5>
+                            <p class="panel-subtitle">仅统计计算题提交次数，选择题不参与次数占比。</p>
                         </div>
                         <span class="panel-tag"><i class="bi bi-diagram-3"></i> Attempts Share</span>
                     </div>
@@ -444,7 +444,7 @@
                                     <td>{{ stat.template_name }}</td>
                                     <td><span class="metric-pill metric-pill-blue">{{ stat.participant_students or 0 }}</span></td>
                                     <td><span class="metric-pill {{ 'metric-pill-green' if stat.first_correct_rate >= 50 else 'metric-pill-amber' }}">{{ stat.first_correct_rate }}%</span></td>
-                                    <td><span class="metric-pill metric-pill-cyan">{{ stat.total_attempts }}</span></td>
+                                    <td><span class="metric-pill metric-pill-cyan">{{ '—' if stat.is_choice else stat.total_attempts }}</span></td>
                                     <td>{{ stat.first_correct_students or 0 }}</td>
                                     <td class="text-success fw-semibold">{{ stat.final_correct_students or 0 }}</td>
                                     <td>
@@ -541,7 +541,7 @@
 
         const names = problemStats.map(item => item.template_name || `题目${item.template_id}`);
         const finalCorrect = problemStats.map(item => Number(item.final_correct_students || 0));
-        const attemptShare = problemStats.map(item => ({
+        const attemptShare = problemStats.filter(item => !item.is_choice && Number(item.total_attempts || 0) > 0).map(item => ({
             value: Number(item.total_attempts || 0),
             name: item.template_name || `题目${item.template_id}`
         }));
@@ -589,6 +589,7 @@
         });
 
         pieChart.setOption({
+            title: attemptShare.length ? undefined : {text: '暂无计算题提交记录', left: 'center', top: 'center', textStyle: {fontSize: 14, color: '#64748b'}},
             animationType: 'scale',
             animationDuration: 1500,
             animationDelay: function (idx) { return idx * 60; },
@@ -596,7 +597,7 @@
             tooltip: { trigger: 'item', formatter: '{b}<br/>答题次数：{c}<br/>占比：{d}%' },
             legend: { bottom: 0, left: 'center', textStyle: { color: textColor } },
             series: [{
-                name: '答题次数占比',
+                name: '计算题提交次数占比',
                 type: 'pie',
                 radius: ['40%', '72%'],
                 center: ['50%', '46%'],
@@ -604,7 +605,8 @@
                 itemStyle: { borderRadius: 10, borderColor: '#fff', borderWidth: 3 },
                 label: { color: textColor, formatter: '{b}\n{d}%' },
                 emphasis: { label: { fontSize: 14, fontWeight: 'bold' } },
-                data: attemptShare
+                data: attemptShare,
+                stillShowZeroSum: false
             }]
         });
 

@@ -1,4 +1,4 @@
-from services.knowledge_analysis import build_knowledge_stats, build_knowledge_overview, build_chapter_analysis
+from services.knowledge_analysis import build_knowledge_stats, build_knowledge_overview, build_chapter_analysis, mark_attempt_question_types
 from flask import Blueprint, session
 
 
@@ -717,7 +717,7 @@ def create_student_blueprint(deps):
                 )
                 SELECT
                     t.id AS template_id,
-                    t.template_name, t.knowledge_point, t.answer_count, t.paper_id,
+                    t.template_name, t.knowledge_point, t.answer_count, t.paper_id, t.generation_strategy,
                     COALESCE(p.total_attempts, 0) AS total_attempts,
                     COALESCE(p.correct_attempts, 0) AS correct_attempts,
                     COALESCE(p.total_time_spent, 0) AS total_time_spent,
@@ -738,6 +738,7 @@ def create_student_blueprint(deps):
             """, [user_id] + response_params + problem_template_params)
     
             problem_stats = cursor.fetchall()
+            numeric_attempts = mark_attempt_question_types(problem_stats)
             for stat in problem_stats:
                 stat['knowledge_label'] = infer_knowledge_label(stat.get('template_name'))
                 stat['correct_rate'] = 100.0 if stat.get('is_completed') else 0.0
@@ -765,6 +766,7 @@ def create_student_blueprint(deps):
             """, [user_id] + response_params)
     
             overall_stats = cursor.fetchone() or {}
+            overall_stats['numeric_attempts'] = numeric_attempts
             overall_stats.setdefault('total_attempts', 0)
             overall_stats.setdefault('total_correct', 0)
             overall_stats.setdefault('overall_avg_time', 0)
@@ -1051,7 +1053,7 @@ def create_student_blueprint(deps):
                 )
                 SELECT
                     t.id as template_id,
-                    t.template_name,
+                    t.template_name, t.generation_strategy,
                     COUNT(DISTINCT ups.user_id) as participant_students,
                     COALESCE(SUM(ups.attempt_count), 0) as total_attempts,
                     SUM(CASE WHEN first_attempt.is_fully_correct = 1 THEN 1 ELSE 0 END) as first_correct_students,
@@ -1072,7 +1074,7 @@ def create_student_blueprint(deps):
                    AND correct_attempt.template_id = ups.template_id
                    AND correct_attempt.attempt_count = ups.first_correct_attempt_no
                 WHERE 1 = 1 {problem_filter}
-                GROUP BY t.id, t.template_name
+                GROUP BY t.id, t.template_name, t.generation_strategy
                 ORDER BY t.id
             """, params + response_params + problem_filter_params)
     
@@ -1094,6 +1096,8 @@ def create_student_blueprint(deps):
                     stat['first_correct_rate'] = 0
                 problem_stats.append(stat)
     
+            numeric_attempts = mark_attempt_question_types(problem_stats)
+
             # 获取筛选后的学生总数（排除管理员）
             student_filters = ["u.username != 'admin'"]
             student_params = list(membership_params)
@@ -1221,6 +1225,7 @@ def create_student_blueprint(deps):
             for key, value in list(overall_stats.items()):
                 if isinstance(value, Decimal):
                     overall_stats[key] = float(value)
+            overall_stats['numeric_attempts'] = numeric_attempts
             overall_stats.setdefault('total_attempts', 0)
             overall_stats.setdefault('first_correct_students', 0)
             overall_stats.setdefault('final_correct_students', 0)

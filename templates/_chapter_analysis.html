@@ -19,7 +19,7 @@
 <p class="chapter-legend">首次答对 {{ c.counts.first }} · 重试答对 {{ c.counts.retry }} · 未通过 {{ c.counts.unresolved }} · 未作答 {{ c.counts.unattempted }} · 已答对但首答记录不足 {{ c.counts.uncertain }}</p>
 <div class="chapter-scroll" tabindex="0" aria-label="知识点与题目明细">
 <table class="table chapter-table"><thead><tr><th>知识点</th><th>已答对 / 总题数</th><th>尝试未通过</th></tr></thead><tbody>{% for k in c.knowledge %}<tr><td>{{ k.name }}<div class="chapter-progress"><i style="width:{{ k.completed/k.total*100 }}%"></i></div></td><td>{{ k.completed }}/{{ k.total }}</td><td>{{ k.unfinished }}</td></tr>{% endfor %}</tbody></table>
-<table class="table chapter-table"><thead><tr><th>题目</th><th>作答表现</th><th>提交次数</th><th>错因信息</th></tr></thead><tbody>{% for p in c.problems %}<tr><td><a href="#problem-record-{{ p.template_id }}">{{ p.template_name }}</a><small class="d-block text-muted">{{ p.knowledge_label }}</small></td><td>{{ p.performance }}</td><td>{{ p.saved_attempts }}</td><td>{{ p.cause_note }}</td></tr>{% endfor %}</tbody></table>
+<table class="table chapter-table"><thead><tr><th>题目</th><th>作答表现</th><th>提交次数</th><th>错因信息</th></tr></thead><tbody>{% for p in c.problems %}<tr><td><a href="#problem-record-{{ p.template_id }}">{{ p.template_name }}</a><small class="d-block text-muted">{{ p.knowledge_label }}</small></td><td>{{ p.performance }}</td><td>{{ '—' if p.is_choice else p.saved_attempts }}</td><td>{{ p.cause_note }}</td></tr>{% endfor %}</tbody></table>
 </div>
 <div class="chapter-advice"><strong>数据依据</strong><p>{{ c.basis }}{% if c.total<2 %}仅有一道题，尚不足以判断整个章节的掌握程度。{% endif %}</p><strong>行动建议</strong><p>{{ c.advice }}</p><small>现有错因字段无法可靠区分自动判断和学生选择，暂不将历史标签作为确定性错因。</small></div>
 </div>

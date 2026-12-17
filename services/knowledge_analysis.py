@@ -184,3 +184,18 @@ def build_chapter_analysis(stats):
     ordered=sorted(chapters.values(),key=lambda c:(not c['counts']['unresolved'],c['rate'],c['name']))
     unknown.sort(key=problem_priority)
     return dict(chapters=ordered,unclassified=unknown)
+
+
+def mark_attempt_question_types(problems):
+    """Identify fixed choices without exposing their answer definitions to templates."""
+    import json
+    total=0
+    for problem in problems:
+        strategy=problem.pop('generation_strategy', None)
+        if isinstance(strategy,str):
+            try: strategy=json.loads(strategy)
+            except (ValueError,TypeError): strategy=None
+        problem['is_choice']=isinstance(strategy,dict) and strategy.get('mode')=='choice_v1'
+        if not problem['is_choice']:
+            total += int(problem.get('total_attempts') or 0)
+    return total

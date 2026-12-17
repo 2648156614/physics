@@ -180,9 +180,9 @@
                     <p class="metric-note">基于全部作答轮次汇总，越高说明越稳定。</p>
                 </article>
                 <article class="glass-panel metric-card" data-animate>
-                    <div class="metric-label">总答题次数</div>
-                    <div class="metric-value counter" data-value="{{ overall_stats.total_attempts or 0 }}">0</div>
-                    <p class="metric-note">可反映学生的反复尝试和纠错过程。</p>
+                    <div class="metric-label">计算题提交次数</div>
+                    <div class="metric-value counter" data-value="{{ overall_stats.numeric_attempts|default(0) }}">0</div>
+                    <p class="metric-note">仅计算题；选择题不参与次数统计。</p>
                 </article>
                 <article class="glass-panel metric-card" data-animate>
                     <div class="metric-label">累计用时</div>
@@ -317,9 +317,9 @@
                                     <span class="badge bg-warning text-dark">未答对</span>
                                     {% endif %}
                                 </td>
-                                <td><span class="fw-bold">{{ stat.total_attempts or 0 }}</span></td>
+                                <td><span class="fw-bold">{{ '—' if stat.is_choice else (stat.total_attempts or 0) }}</span></td>
                                 <td>{% if stat.total_time_spent %}<span class="text-info">{{ "%.1f"|format(stat.total_time_spent) }}秒</span>{% else %}<span class="text-muted">-</span>{% endif %}</td>
-                                <td>{% if stat.is_completed and stat.correct_attempts %}<span class="text-success fw-bold">{{ stat.correct_attempts or 0 }}</span>{% else %}<span class="text-muted">-</span>{% endif %}</td>
+                                <td>{% if not stat.is_choice and stat.is_completed and stat.correct_attempts %}<span class="text-success fw-bold">{{ stat.correct_attempts or 0 }}</span>{% else %}<span class="text-muted">-</span>{% endif %}</td>
                                 <td>{% if stat.is_completed and stat.cumulative_time_to_correct %}<span class="text-primary">{{ "%.1f"|format(stat.cumulative_time_to_correct) }}秒</span>{% else %}<span class="text-muted">-</span>{% endif %}</td>
                                 <td>{% if stat.last_attempt_time %}<small>{{ stat.last_attempt_time.strftime('%m-%d %H:%M') }}</small>{% else %}<span class="text-muted">-</span>{% endif %}</td>
                             </tr>
