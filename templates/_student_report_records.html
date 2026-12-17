@@ -1,0 +1,46 @@
+                <div class="details-table">
+                    <table class="table table-hover align-middle">
+                        <thead class="table-light">
+                            <tr>
+                                <th>序号</th>
+                                <th>题目名称</th>
+                                <th>知识点</th>
+                                <th>状态</th>
+                                <th>总答题次数</th>
+                                <th>总累计时长</th>
+                                <th>答对次数</th>
+                                <th>答对累计时长</th>
+                                <th>最后答题时间</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for stat in problem_stats %}
+                            <tr id="problem-record-{{ stat.template_id }}">
+                                <td>{{ stat.display_number or get_display_number(stat.template_id, selected_paper_id) }}</td>
+                                <td>{{ stat.template_name }}</td>
+                                <td><span class="badge bg-light text-primary">{{ stat.knowledge_label }}</span></td>
+                                <td>
+                                    {% if stat.is_completed and stat.is_completed > 0 %}
+                                    <span class="badge bg-success">已答对</span>
+                                    {% elif not stat.total_attempts %}
+                                    <span class="badge bg-secondary">未作答</span>
+                                    {% else %}
+                                    <span class="badge bg-warning text-dark">未答对</span>
+                                    {% endif %}
+                                </td>
+                                <td><span class="fw-bold">{{ stat.total_attempts or 0 }}</span></td>
+                                <td>{% if stat.total_time_spent %}<span class="text-info">{{ "%.1f"|format(stat.total_time_spent) }}秒</span>{% else %}<span class="text-muted">-</span>{% endif %}</td>
+                                <td>{% if stat.is_completed and stat.correct_attempts %}<span class="text-success fw-bold">{{ stat.correct_attempts or 0 }}</span>{% else %}<span class="text-muted">-</span>{% endif %}</td>
+                                <td>{% if stat.is_completed and stat.cumulative_time_to_correct %}<span class="text-primary">{{ "%.1f"|format(stat.cumulative_time_to_correct) }}秒</span>{% else %}<span class="text-muted">-</span>{% endif %}</td>
+                                <td>{% if stat.last_attempt_time %}<small>{{ stat.last_attempt_time.strftime('%m-%d %H:%M') }}</small>{% else %}<span class="text-muted">-</span>{% endif %}</td>
+                            </tr>
+                            {% else %}
+                            <tr>
+                                <td colspan="9" class="text-center text-muted py-4">
+                                    {% if exam_scope %}该学生尚未进入本场考试，暂无个人题单和作答明细。{% elif self_view %}当前题库暂无题目明细。{% else %}暂无题目明细。{% endif %}
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+</div>

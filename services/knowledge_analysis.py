@@ -143,3 +143,49 @@ def problem_priority(problem):
     else:
         priority = 2
     return priority, problem.get('display_number') or problem['template_id']
+
+
+def build_student_report(problems, overview):
+    total = len(problems)
+    completed = sum(bool(p['is_completed']) for p in problems)
+    first_known = sum(p['first_known'] for p in problems)
+    first_correct = sum(p['first_correct'] for p in problems)
+    outcomes = dict(first=0, retry=0, unresolved=0, unattempted=0, uncertain=0)
+    points = []
+    for index, p in enumerate(problems):
+        if not p['saved_attempts']:
+            kind = 'unattempted'
+        elif not p['is_completed']:
+            kind = 'unresolved'
+        elif not p['first_known']:
+            kind = 'uncertain'
+        elif p['first_correct']:
+            kind = 'first'
+        else:
+            kind = 'retry'
+        outcomes[kind] += 1
+        points.append(dict(number=p.get('display_number') or index+1,
+                           attempts=p['saved_attempts'], kind=kind, title=p.get('template_name') or '',
+                           template_id=p['template_id'], performance=p['performance']))
+    maximum = max([p['attempts'] for p in points] or [1]) or 1
+    for index,p in enumerate(points):
+        p.update(x=40+index*42, height=round(p['attempts']/maximum*130,1))
+    labels = dict(first='首次答对', retry='重试后答对', unresolved='尝试未通过',
+                  unattempted='未作答', uncertain='已答对，首答记录不足')
+    colors = dict(first='#07968d', retry='#3b82f6', unresolved='#dc7847',
+                  unattempted='#cbd5e1', uncertain='#8b83bd')
+    stops=[]
+    cumulative=0
+    legend=[]
+    for key in outcomes:
+        start=cumulative
+        cumulative += outcomes[key]/total*100 if total else 0
+        stops.append(f'{colors[key]} {start:.3f}% {cumulative:.3f}%')
+        legend.append(dict(label=labels[key],count=outcomes[key],color=colors[key]))
+    return dict(total=total,completed=completed,completion_rate=round(completed/total*100,1) if total else 0,
+                first_known=first_known,first_correct=first_correct,
+                first_rate=round(first_correct/first_known*100,1) if first_known else None,
+                attempts=sum(p['saved_attempts'] for p in problems),
+                unclassified=len(overview['unclassified']),outcomes=outcomes,legend=legend,
+                donut=', '.join(stops) if total else '#e2e8f0 0% 100%',points=points,
+                chart_width=max(600, len(points)*42+60),maximum=maximum,colors=colors)

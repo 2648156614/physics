@@ -1,4 +1,4 @@
-from services.knowledge_analysis import build_knowledge_stats, build_knowledge_overview
+from services.knowledge_analysis import build_knowledge_stats, build_knowledge_overview, build_student_report
 from flask import Blueprint, session
 
 
@@ -801,6 +801,7 @@ def create_student_blueprint(deps):
                 evidence = [row for row in evidence if row.get('exam_id') is None]
             knowledge_stats = build_knowledge_stats(problem_stats, evidence)
             knowledge_overview = build_knowledge_overview(knowledge_stats)
+            student_report = build_student_report(problem_stats, knowledge_overview)
             completed_problems_count = sum(bool(stat.get("is_completed")) for stat in problem_stats)
 
             cursor.execute(f"""
@@ -854,6 +855,7 @@ def create_student_blueprint(deps):
                                    trend_points=trend_points,
                                    knowledge_stats=knowledge_stats,
                                    knowledge_overview=knowledge_overview,
+                                   student_report=student_report,
                                    error_type_stats=error_type_stats,
                                    wrong_problem_stats=wrong_problem_stats,
                                    insight_summary=insight_summary,
