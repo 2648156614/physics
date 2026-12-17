@@ -2065,13 +2065,19 @@ def create_admin_blueprint(deps):
                     batch_id = int(request.args['batch_id'])
                     if batch_id <= 0:
                         raise ValueError('批次编号无效')
-                results = exam_result_export_service.load_results(get_db_connection, selected_exam, batch_id)
-                payload = exam_result_export_service.workbook_bytes(results)
+                analysis = request.args.get('analysis') == '1'
+                if analysis:
+                    bundle = exam_result_export_service.load_analysis(get_db_connection, selected_exam, batch_id)
+                    payload = exam_result_export_service.analysis_workbook_bytes(bundle)
+                else:
+                    results = exam_result_export_service.load_results(get_db_connection, selected_exam, batch_id)
+                    payload = exam_result_export_service.workbook_bytes(results)
             except ValueError as error:
                 flash(str(error), 'warning')
                 return redirect(url_for('admin.admin_exam_detail', exam_id=selected_exam_id, batch_id=batch_id))
             scope_name = f'batch_{batch_id}' if batch_id is not None else 'all_batches'
-            filename = f"exam_{selected_exam_id}_{scope_name}_scores_{datetime.now().strftime('%Y%m%d_%H%M%S')}.xlsx"
+            export_kind = 'analysis' if analysis else 'scores'
+            filename = f"exam_{selected_exam_id}_{scope_name}_{export_kind}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.xlsx"
             response = Response(payload, mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
             response.headers['Content-Disposition'] = f'attachment; filename={filename}'
             response.headers['Cache-Control'] = 'no-store'

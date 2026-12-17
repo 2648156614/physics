@@ -36,6 +36,8 @@
         {% if exam.status != 'archived' %}<a class="btn btn-outline-primary" href="{{ url_for('admin.admin_exams', edit_exam_id=exam.id) }}">
             <i class="bi bi-pencil"></i> 编辑考试
         </a>{% else %}<span class="badge bg-secondary align-self-center">考试已归档，只读</span>{% endif %}
+        <a class="btn btn-outline-primary" href="{{ url_for('admin.admin_export_all_student_analytics',exam_id=exam.id,analysis=1) }}">导出全部批次学情（4表）</a>
+        {% if selected_batch %}<a class="btn btn-outline-primary" href="{{ url_for('admin.admin_export_all_student_analytics',exam_id=exam.id,batch_id=selected_batch.id,analysis=1) }}">导出当前批次学情（4表）</a>{% endif %}
     </div>
 </header>
 
